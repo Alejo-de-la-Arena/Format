@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eclipse · Telones</title>
+<link rel="icon" href="data:,">
+<style>
+  @font-face { font-family: Inter; font-style: normal; font-weight: 100 900; font-display: swap; src: url('inter-latin.woff2') format('woff2'); }
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; background: #C8D0D2; color: #111; font-family: Inter, sans-serif; --cream: #E8DCC4; --copper: #7A3A06; }
+  body { margin: 0; padding: clamp(16px, 3vw, 48px); }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .08; z-index: 3; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' opacity='.7' d='M0 0h180v180H0z'/%3E%3C/svg%3E"); }
+  header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 16px; margin: 8px 0 32px; }
+  h1 { font-size: clamp(28px, 5vw, 64px); line-height: .95; letter-spacing: -.06em; margin: 0; text-transform: uppercase; }
+  h1 span, h2 { display: inline-block; background: #111; color: #C8D0D2; padding: 8px 12px; transform: rotate(-1deg); }
+  header p, .note { margin: 0; font-size: 13px; font-weight: 700; text-transform: uppercase; }
+  a { color: inherit; text-underline-offset: 4px; }
+  a:focus-visible { outline: 3px solid #111; outline-offset: 5px; }
+  h2 { font-size: 16px; text-transform: uppercase; margin: 16px 0 12px; }
+  section + section { margin-top: 48px; }
+
+  /* Cada pieza: base crema abajo, shade cobre arriba. Mismas dimensiones y anclaje. */
+  .layers { position: relative; }
+  .layers::before, .layers::after { content: ""; position: absolute; inset: 0; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: var(--fit, contain); -webkit-mask-size: var(--fit, contain); mask-position: var(--at, center); -webkit-mask-position: var(--at, center); }
+  .layers::before { background: var(--cream); mask-image: var(--base); -webkit-mask-image: var(--base); }
+  .layers::after { background: var(--copper); mask-image: var(--shade); -webkit-mask-image: var(--shade); }
+
+  .sheet { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  figure { margin: 0; border: 1px solid #111; padding: 16px; min-width: 0; }
+  figure:nth-child(2) { transform: rotate(.35deg); }
+  .sheet .layers { width: 100%; height: 340px; }
+  figcaption p { font-size: 12px; margin: 0 0 12px; line-height: 1.5; }
+  nav { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; font-weight: 700; }
+
+  /* Composición: un hero real (1440×822 y 390×766, alto = viewport − nav de 78px), escalado. */
+  .compositions { display: grid; grid-template-columns: minmax(0, 1440fr) minmax(0, 390fr); gap: 24px; align-items: start; }
+  .composition p { font-size: 12px; font-weight: 700; text-transform: uppercase; margin: 0 0 8px; }
+  .frame { position: relative; width: 100%; overflow: hidden; border: 1px solid #111; background: #C8D0D2; container-type: inline-size; }
+  .frame[data-hero="1440"] { aspect-ratio: 1440 / 822; }
+  .frame[data-hero="390"] { aspect-ratio: 390 / 766; }
+  .frame .hero { position: absolute; inset: 0; display: grid; place-items: center; font-size: 6cqw; font-weight: 900; letter-spacing: -.05em; text-transform: uppercase; color: #111; opacity: .14; }
+  .frame .layers { position: absolute; top: 0; }
+  /* Caídas: cuelgan del borde superior. En desktop ocupan todo el alto; en mobile
+     también, pero corridas hacia afuera para no tapar el centro. */
+  .frame .curtain-left { left: 0; height: 100%; aspect-ratio: var(--aspect); --at: left top; }
+  .frame .curtain-right { right: 0; height: 100%; aspect-ratio: var(--aspect); --at: right top; }
+  .frame[data-hero="390"] .curtain-left { left: -42%; }
+  .frame[data-hero="390"] .curtain-right { right: -42%; }
+  .frame .valance-wide { left: 0; width: 100%; aspect-ratio: var(--aspect); --at: center top; --fit: 100% 100%; z-index: 1; }
+
+  footer { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 20px; font-size: 13px; }
+  .error { padding: 16px; border: 2px solid #111; }
+  @media (max-width: 900px) { .sheet { grid-template-columns: repeat(2, minmax(0, 1fr)); } .compositions { grid-template-columns: 1fr; } .composition:last-child { max-width: 320px; } }
+  @media (max-width: 560px) { .sheet { grid-template-columns: 1fr; } .sheet .layers { height: 320px; } header { margin-bottom: 24px; } }
+</style>
+<header><h1><span>Eclipse</span><br><span>Telones</span></h1><p>Tres recortes · Dos diseños de teatro</p></header>
+<section aria-labelledby="pieces-title">
+  <h2 id="pieces-title">Piezas</h2>
+  <p class="note">Base crema #E8DCC4 · Sombra cobre #7A3A06 · Sobre papel #C8D0D2</p>
+  <div class="sheet" role="list" aria-label="Piezas de telón"></div>
+</section>
+<section aria-labelledby="composition-title">
+  <h2 id="composition-title">Composición</h2>
+  <div class="compositions">
+    <div class="composition"><p>Hero 1440 × 822</p><div class="frame" data-hero="1440" role="img" aria-label="Telones enmarcando un hero de 1440 por 822"><div class="hero">Format</div></div></div>
+    <div class="composition"><p>Hero 390 × 766</p><div class="frame" data-hero="390" role="img" aria-label="Telones enmarcando un hero de 390 por 766"><div class="hero">Format</div></div></div>
+  </div>
+</section>
+<footer><a href="CREDITS.md">Ver fuentes y créditos</a><a href="manifest.json">Ver archivos</a></footer>
+<script type="module">
+  const sheet = document.querySelector('.sheet');
+  const layers = (asset, size, className) => {
+    const variant = asset.variants.find(v => v.size === size);
+    const node = document.createElement('div');
+    node.className = `layers ${className}`;
+    node.dataset.piece = asset.id;
+    node.style.setProperty('--base', `url("${variant.base.file}")`);
+    node.style.setProperty('--shade', `url("${variant.shade.file}")`);
+    node.style.setProperty('--aspect', String(asset.aspect));
+    return node;
+  };
+  try {
+    const response = await fetch('manifest.json');
+    if (!response.ok) throw new Error('Manifest no disponible');
+    const manifest = await response.json();
+    for (const asset of manifest.assets) {
+      const small = asset.variants.find(v => v.size === 800);
+      const large = asset.variants.find(v => v.size === 1600);
+      const figure = document.createElement('figure');
+      figure.role = 'listitem';
+      const cloth = layers(asset, 800, 'cloth');
+      cloth.role = 'img';
+      cloth.setAttribute('aria-label', asset.label);
+      const caption = document.createElement('figcaption');
+      const title = document.createElement('h2');
+      title.textContent = asset.label;
+      const source = manifest.sources.find(s => s.id === asset.source);
+      const note = document.createElement('p');
+      note.textContent = `${source.author} · ${source.date} · CC0 · ${(small.base.bytes + small.shade.bytes).toLocaleString('es-AR')} bytes a 800px`;
+      const nav = document.createElement('nav');
+      nav.setAttribute('aria-label', `Archivos de ${asset.label.toLowerCase()}`);
+      for (const [text, file] of [['Base 800', small.base.file], ['Sombra 800', small.shade.file], ['Base 1600', large.base.file], ['Sombra 1600', large.shade.file]]) {
+        const link = document.createElement('a');
+        link.href = file;
+        link.textContent = text;
+        nav.append(link);
+      }
+      caption.append(title, note, nav);
+      figure.append(cloth, caption);
+      sheet.append(figure);
+    }
+    for (const frame of document.querySelectorAll('.frame')) {
+      const size = frame.dataset.hero === '1440' ? 1600 : 800;
+      for (const asset of manifest.assets) frame.append(layers(asset, size, asset.id));
+    }
+  } catch {
+    sheet.className = 'error';
+    sheet.textContent = 'No se pudieron cargar los telones. Abrí esta lámina desde un servidor local.';
+  }
+</script>
+</html>
