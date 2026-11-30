@@ -3,7 +3,7 @@ import type { IntroMotion } from "@/lib/season-intro";
 
 const FORMAS: Forma[] = [
   "square", "circle", "double-circle", "double-diamond", "triangle", "hexagon",
-  "hexagon-organic", "infinity", "cross",
+  "hexagon-organic", "infinity", "cross", "eclipse",
 ];
 
 /** Formas de doble línea (Pulse, Jungle): se dibujan como contorno, no como
@@ -12,6 +12,12 @@ const DOUBLE_LINE: Forma[] = ["double-circle", "double-diamond"];
 
 export function isDoubleLine(forma: Forma): boolean {
   return DOUBLE_LINE.includes(forma);
+}
+
+/** ECLIPSE: disco de tinta sobre disco de acento. Donde la forma va rellena
+ * se dibuja en dos tonos (ver EclipseFill); como línea, sus dos contornos. */
+export function isEclipse(forma: Forma): boolean {
+  return forma === "eclipse";
 }
 
 export function isForma(value: unknown): value is Forma {

@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { motion, useReducedMotion } from "motion/react";
 import { getShapePath } from "@/components/shapePaths";
+import { EclipseFill } from "@/components/Eclipse";
+import { isEclipse } from "@/lib/season-shape";
 import { EDGES } from "@/components/TapeBlock";
 import {
   getPlatformThumbnail,
@@ -176,7 +178,7 @@ export default function VideoPlayer({
             variants={{ rest: { rotate: -7 }, hover: { rotate: reduced ? -7 : -2.5 } }}
             transition={{ duration: reduced ? 0 : 0.28, ease: [...EASE] }}
           >
-            <path d={getShapePath(forma, titulo)} fill={accent} />
+            {isEclipse(forma) ? <EclipseFill color={accent} /> : <path d={getShapePath(forma, titulo)} fill={accent} />}
           </motion.svg>
 
           {/* PLAY — cuadrado de papel pegado torcido, con el triángulo

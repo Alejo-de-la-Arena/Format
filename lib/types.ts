@@ -16,6 +16,7 @@ export type Forma =
   | "circle"
   | "double-circle"
   | "double-diamond"
+  | "eclipse"
   | "triangle"
   | "square"
   | "hexagon"

@@ -1,6 +1,7 @@
 import type { Forma } from "@/lib/types";
 import { PULSE } from "@/lib/season-pulse";
 import { JUNGLE } from "@/lib/season-jungle";
+import { ECLIPSE_SEASON } from "@/lib/season-eclipse";
 
 /**
  * Secuencia completa de Seasons para la pieza "Qué es FORMAT" — forma,
@@ -58,10 +59,10 @@ export const SEASON_SEQUENCE: SeasonSequenceItem[] = [
     tilt: 5,
   },
   {
-    numero: "005",
-    nombre: "Eclipse",
-    forma: "circle",
-    colores: ["#F5B324", "#E88A0C", "#FDE68A", "#FEF3C7", "#FFFFFF"],
+    numero: ECLIPSE_SEASON.numero,
+    nombre: ECLIPSE_SEASON.nombre,
+    forma: ECLIPSE_SEASON.forma,
+    colores: ECLIPSE_SEASON.colores as SeasonSequenceItem["colores"],
     tilt: -3,
   },
 ];

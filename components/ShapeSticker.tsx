@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 import type { Forma } from "@/lib/types";
 import { getShapePath } from "@/components/shapePaths";
 import DoubleLine from "@/components/DoubleLine";
-import { isDoubleLine } from "@/lib/season-shape";
+import { isDoubleLine, isEclipse } from "@/lib/season-shape";
+import { EclipseFill } from "@/components/Eclipse";
 import { readableTextOn } from "@/lib/color-contrast";
 
 /**
@@ -48,14 +49,15 @@ export default function ShapeSticker({
       {isDoubleLine(forma) ? (
         <DoubleLine forma={forma} className="h-full w-full" style={{ color }} />
       ) : <svg viewBox="0 0 72 72" className="h-full w-full">
-        <path d={getShapePath(forma, seed)} fill={color} />
+        {isEclipse(forma) ? <EclipseFill color={color} /> : <path d={getShapePath(forma, seed)} fill={color} />}
       </svg>}
       {withLogo && (
         <span
           className="absolute inset-0 flex items-center justify-center text-center font-body text-[9px] font-extrabold uppercase leading-none tracking-[0.08em]"
           // Sobre el relleno del sticker: papel o tinta según contraste. Las
-          // formas de doble línea llevan su propia cinta negra.
-          style={{ transform: `rotate(${-rotate}deg)`, color: isDoubleLine(forma) ? "var(--color-paper)" : readableTextOn(color) }}
+          // formas de doble línea llevan su propia cinta negra; el eclipse
+          // apoya el logo sobre la luna de tinta.
+          style={{ transform: `rotate(${-rotate}deg)`, color: isDoubleLine(forma) || isEclipse(forma) ? "var(--color-paper)" : readableTextOn(color) }}
         >
           {isDoubleLine(forma) ? <span className="bg-ink px-2 py-1">Format</span> : "Format"}
         </span>

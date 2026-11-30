@@ -25,6 +25,8 @@ const SHAPE_INDEX: Record<Forma, number> = {
   cross: 5,
   "double-circle": 6,
   "double-diamond": 7,
+  // Provisorio hasta la Fase 3 (SDF del eclipse): usa el círculo.
+  eclipse: 1,
 };
 
 function hexToVec3(hex: string): [number, number, number] {
