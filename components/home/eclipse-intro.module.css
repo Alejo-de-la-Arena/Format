@@ -1,17 +1,17 @@
 .intro { position: fixed; inset: 0; margin: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; overflow: hidden; background: transparent; color: var(--color-ink); z-index: 1000; visibility: visible; }
 .intro::backdrop { background: transparent; }
 :global(html:not([data-intro-preflight])) .intro:not([data-active]) { display: none; }
-.stage { position: absolute; inset: 0; isolation: isolate; overflow: hidden; background: #C8D0D2; }
+.stage { position: absolute; inset: 0; isolation: isolate; overflow: hidden; }
+.paperBg { position: absolute; inset: 0; background: #C8D0D2; }
 .stage:focus { outline: none; }
 .halftone { position: absolute; inset: 0; pointer-events: none; opacity: .13; background-image: radial-gradient(var(--color-ink) .8px, transparent 1px); background-size: 5px 5px; }
 /* La única vez que el sitio usa fondo oscuro: la totalidad. */
 .night { position: absolute; inset: 0; background: #111111; opacity: 0; }
 .sky { position: absolute; top: 42%; left: 50%; width: min(58vw, 40svh, 360px); aspect-ratio: 1; transform: translate(-50%, -50%); }
-.sky > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-.corona { inset: -60%; width: 220%; height: 220%; opacity: 0; }
+.sky > * { position: absolute; inset: -11.7%; width: 123.4%; height: 123.4%; }
+.halo { opacity: 0; }
 .sun { opacity: 0; }
 .diamond { opacity: 0; }
-.moon { inset: -1%; width: 102%; height: 102%; }
 .welcome { position: absolute; top: 66%; left: 18px; right: 18px; z-index: 2; display: flex; align-items: center; flex-direction: column; gap: 10px; text-align: center; text-transform: uppercase; font-weight: 800; }
 .primary, .secondary { width: fit-content; max-width: 100%; margin: 0; opacity: 0; }
 .primary { rotate: -1.5deg; font-size: clamp(19px, 1.8vw, 26px); line-height: 1.2; letter-spacing: .18em; }
@@ -23,3 +23,20 @@
 .replay:focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
 @media (max-height: 500px) { .sky { width: min(58vw, 46svh); top: 36%; } .welcome { top: 68%; } .edition { top: 16px; } }
 @media (prefers-reduced-motion: reduce) { .sky > * { transition: none; } }
+
+/* Telón final: dos paños crema con pliegues verticales en trama cobre y el borde inferior
+   apenas ondulado. Prerenderizado con CSS; la animación sólo traslada los paños. */
+.curtains { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.panel { position: absolute; top: 0; width: 51%; height: 100%; background: #E8DCC4; }
+.left { left: 0; }
+.right { right: 0; }
+/* Capas de cada paño (máscaras irregulares generadas en EclipseIntro): luz en las crestas,
+   trama cobre en los fondos de pliegue y fruncido fino arriba. */
+.foldLight, .foldShadow, .foldGather { position: absolute; inset: 0; }
+.foldLight { background: #FBF4E4; }
+.foldShadow { background: radial-gradient(#7A3A06 1.75px, transparent 2.1px) 0 0 / 5px 5px; }
+.foldGather { background: radial-gradient(#7A3A06 1.15px, transparent 1.45px) 0 0 / 3.5px 3.5px; }
+/* Sombra más cerrada donde se juntan los paños. */
+.panel::after { content: ""; position: absolute; inset: 0; background: radial-gradient(#7A3A06 1.4px, transparent 1.7px) 0 0 / 4px 4px; }
+.left::after { -webkit-mask: linear-gradient(to left, #000, transparent min(90px, 14vw)); mask: linear-gradient(to left, #000, transparent min(90px, 14vw)); }
+.right::after { -webkit-mask: linear-gradient(to right, #000, transparent min(90px, 14vw)); mask: linear-gradient(to right, #000, transparent min(90px, 14vw)); }

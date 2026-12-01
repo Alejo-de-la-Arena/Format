@@ -10,6 +10,7 @@ import HoverUnderline from "@/components/HoverUnderline";
 import styles from "./navigation.module.css";
 import type { Forma } from "@/lib/types";
 import JunglePlants from "@/components/JunglePlants";
+import EclipseValance from "@/components/EclipseValance";
 
 const MotionLink = motion.create(Link);
 
@@ -108,6 +109,7 @@ export default function NavClient({
         forma={forma}
       />
       </nav>
+      {forma === "eclipse" && <EclipseValance />}
 
       {/* Fuera del <nav> fijo: queda en flujo, arriba a la izquierda del
           contenido de la página. En la home no se renderiza. */}

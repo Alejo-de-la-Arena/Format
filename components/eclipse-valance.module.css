@@ -1,0 +1,19 @@
+/* Cenefa de ECLIPSE: franja fija bajo el borde del nav, festón de teatro y guirnalda. */
+.valance { --h: 22px; --wave: 32px; --sag: 9px; position: fixed; top: 80px; left: 0; right: 0; z-index: 59; height: calc(var(--h) + 14px); pointer-events: none; overflow: hidden; }
+@media (min-width: 768px) { .valance { --h: 32px; --wave: 48px; --sag: 13px; } }
+
+/* Paño: crema con sombras cobre en trama, pliegues verticales y borde inferior en festón
+   (medias elipses colgando, una por onda). */
+.cloth { position: absolute; inset: 0 0 auto; height: var(--h); background: #E8DCC4;
+  -webkit-mask: radial-gradient(50% 100% at 50% 0, #000 97%, transparent 100%) 0 calc(var(--h) - var(--sag)) / var(--wave) var(--sag) repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(var(--h) - var(--sag) + 1px) no-repeat;
+  mask: radial-gradient(50% 100% at 50% 0, #000 97%, transparent 100%) 0 calc(var(--h) - var(--sag)) / var(--wave) var(--sag) repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(var(--h) - var(--sag) + 1px) no-repeat; }
+.cloth::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(#7A3A06 .9px, transparent 1.2px) 0 0 / 4px 4px;
+  /* Pliegues: la sombra se concentra entre onda y onda y en la línea del nav. */
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0, rgb(0 0 0 / .1) calc(var(--wave) * .22), rgb(0 0 0 / 0) calc(var(--wave) * .5), rgb(0 0 0 / .1) calc(var(--wave) * .78), #000 var(--wave)), linear-gradient(#000 0 3px, transparent 7px);
+  mask: repeating-linear-gradient(90deg, #000 0, rgb(0 0 0 / .1) calc(var(--wave) * .22), rgb(0 0 0 / 0) calc(var(--wave) * .5), rgb(0 0 0 / .1) calc(var(--wave) * .78), #000 var(--wave)), linear-gradient(#000 0 3px, transparent 7px); }
+
+/* Guirnalda: una lamparita colgando del punto más bajo de cada onda. */
+.bulb { position: absolute; top: calc(var(--h) + 1px); width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #F5B324; box-shadow: 0 0 0 1px #A65A08, 0 0 6px 1px rgb(245 179 36 / .55); opacity: .2; transform: scale(.55); transition: opacity 260ms ease-out, transform 260ms ease-out; }
+.bulb[data-lit] { opacity: 1; transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .bulb { transition: none; } }
