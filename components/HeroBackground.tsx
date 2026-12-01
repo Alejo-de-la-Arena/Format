@@ -338,7 +338,10 @@ function giveUpShader() {
   try { sessionStorage.setItem(GAVE_UP_KEY, "1"); } catch { /* Memoria alcanza. */ }
 }
 
-/** Resuelve cuando la intro terminó (el hero deja de estar pausado) y el main thread está libre. */
+const yieldToMain = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** Resuelve cuando la intro terminó (el hero deja de estar pausado) y el main thread está libre.
+ * Sin intro (visita recordada, reduced motion, otra página) resuelve en el primer idle. */
 function afterIntroAndIdle(paused: { current: boolean }, disposed: () => boolean) {
   return new Promise<void>((resolve) => {
     const idle = () => {
@@ -388,8 +391,8 @@ function StaticHalftone({ forma, accent, hidden }: { forma: Forma; accent: strin
  *
  * Vive sólo en el hero. Decorativo: mientras compila (o si WebGL, three o el
  * shader fallan) queda una trama estática de la forma. El programa se compila
- * para la forma de la Season activa sola; con KHR_parallel_shader_compile no
- * bloquea el main thread y, sin la extensión, espera a que termine la intro.
+ * para la forma de la Season activa sola, después de la intro y en idle; con
+ * KHR_parallel_shader_compile la compilación no bloquea el main thread.
  * Respeta prefers-reduced-motion (un frame estático). Pausa fuera de
  * viewport / pestaña oculta.
  */
@@ -421,6 +424,12 @@ export default function HeroBackground({
     if (shaderGaveUp()) { heroMark("static-only"); return; }
 
     (async () => {
+      // three (~1 MB de JS), el contexto WebGL (~300ms de IPC con la GPU) y la
+      // compilación arrancan cuando termina la intro y hay un momento libre:
+      // nada de eso compite con la intro. Mientras, se ve la trama estática.
+      heroMark("deferred");
+      await afterIntroAndIdle(pausedRef, () => disposed);
+      if (disposed) return;
       let THREE: typeof import("three");
       heroMark("three-import");
       try {
@@ -429,14 +438,19 @@ export default function HeroBackground({
         return;
       }
       heroMark("three-ready");
+      // Ceder el main thread entre evaluar three, crear el contexto y compilar:
+      // tres tareas cortas en vez de una larga.
+      await yieldToMain();
       if (disposed) return;
 
       let renderer: import("three").WebGLRenderer;
+      heroMark("context-start");
       try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
       } catch {
         return;
       }
+      heroMark("context-end");
       // Sin el getProgramParameter(LINK_STATUS) sincrónico del primer uso en producción.
       renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
       const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -468,14 +482,12 @@ export default function HeroBackground({
         renderer.dispose();
       };
 
-      // Compilar antes del primer render: en paralelo si hay KHR_parallel_shader_compile;
-      // si no, el primer uso bloquea, así que se espera a la intro y a un momento libre.
+      // Compilar antes del primer render: con KHR_parallel_shader_compile, en otro
+      // hilo; sin la extensión, el primer uso bloquea, pero el programa de una sola
+      // forma es chico y ya pasó la intro.
       const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
-      if (!parallel) {
-        heroMark("compile-deferred");
-        await afterIntroAndIdle(pausedRef, () => disposed);
-        if (disposed) { release(); return; }
-      }
+      await yieldToMain();
+      if (disposed) { release(); return; }
       heroMark("compile-start", { parallel });
       let timer = 0;
       const compiling = renderer.compileAsync(scene, camera).then(() => true, () => false);

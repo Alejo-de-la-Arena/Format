@@ -122,6 +122,10 @@ for (let i = 0; i < runs; i++) {
   const overlaps = (l, a, b) => a !== null && l.start <= (b ?? a) && l.start + l.duration >= a;
   const isShader = (l) => overlaps(l, compileStart?.t ?? null, compileStart?.t ?? null) || overlaps(l, renderStart, renderEnd)
     || (parallel === false && overlaps(l, compileStart?.t ?? null, heroAt("compile-ready")?.t ?? null));
+  // Causa de cada tarea larga del hero (cada etapa corre en su propia tarea).
+  const contains = (l, name) => { const m = heroAt(name); return m !== null && m.t >= l.start && m.t <= l.start + l.duration; };
+  const heroCause = (l) => isShader(l) ? "shader" : contains(l, "context-start") || contains(l, "context-end") ? "webgl-context"
+    : contains(l, "three-ready") ? "three-eval" : null;
   const window_ = (l) => (inIntro(l.start) ? "intro" : scrollAt !== null && l.start >= (end ?? scrollAt) && l.start <= (settledAt ?? Infinity) ? "scroll" : "other");
   report.loads.push({
     run: i + 1,
@@ -143,7 +147,8 @@ for (let i = 0; i < runs; i++) {
       heroCompileStart: at("hero:first-render-start"), heroCompileEnd: at("hero:first-render-end"),
     },
     phaseDurations,
-    longTasks: longTasks.map((l) => ({ ...l, duringIntro: inIntro(l.start), window: window_(l), shader: isShader(l) })),
+    longTasks: longTasks.map((l) => ({ ...l, duringIntro: inIntro(l.start), window: window_(l), shader: isShader(l), heroCause: heroCause(l) })),
+    heroLongTasksOver200: longTasks.filter((l) => l.duration > 200 && heroCause(l) && window_(l) !== "other").map((l) => ({ ...l, window: window_(l), cause: heroCause(l) })),
     shaderLongTasksOver200: longTasks.filter((l) => l.duration > 200 && isShader(l) && window_(l) !== "other").map((l) => ({ ...l, window: window_(l) })),
     hero: { settled: heroSettled, parallel, compileDeferred: heroAt("compile-deferred")?.t ?? null, compileStart: compileStart?.t ?? null,
       compileReady: heroAt("compile-ready")?.t ?? null, compileTimeout: heroAt("compile-timeout")?.t ?? null,
@@ -157,7 +162,7 @@ for (let i = 0; i < runs; i++) {
     evaluateError: data.error ?? null,
   });
   const l = report.loads.at(-1);
-  console.log(`[${label}] ${l.run}/${runs} ended=${l.ended} skipped=${l.skipped} mounts=${l.mounts} phases=${l.phasesSeen.length} total=${l.totalMs}ms maxGap=${l.maxFrameGap}ms longTasksIntro=${l.longTasks.filter((t) => t.duringIntro).length} shader>200=${l.shaderLongTasksOver200.length} hero=${l.hero.renderEnd ? "ready" : l.hero.compileTimeout ? "timeout" : l.hero.settled ? "static" : "pending"} compile=${l.hero.compileReady && l.hero.compileStart ? l.hero.compileReady - l.hero.compileStart : "-"}ms wall=${l.wallMs}ms${timedOut ? " TIMEOUT" : ""}`);
+  console.log(`[${label}] ${l.run}/${runs} ended=${l.ended} skipped=${l.skipped} mounts=${l.mounts} phases=${l.phasesSeen.length} total=${l.totalMs}ms maxGap=${l.maxFrameGap}ms longTasksIntro=${l.longTasks.filter((t) => t.duringIntro).length} shader>200=${l.shaderLongTasksOver200.length} hero>200=[${l.heroLongTasksOver200.map((t) => `${t.cause}:${t.duration}@${t.window}`).join(",")}] hero=${l.hero.renderEnd ? "ready" : l.hero.compileTimeout ? "timeout" : l.hero.settled ? "static" : "pending"} compile=${l.hero.compileReady && l.hero.compileStart ? l.hero.compileReady - l.hero.compileStart : "-"}ms wall=${l.wallMs}ms${timedOut ? " TIMEOUT" : ""}`);
   const renderer = await page.evaluate(() => {
     const gl = document.createElement("canvas").getContext("webgl");
     const ext = gl?.getExtension("WEBGL_debug_renderer_info");
