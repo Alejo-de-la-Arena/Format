@@ -7,6 +7,7 @@ import { roundedDiamondPath } from "@/components/shapePaths";
 import { PlantSprig } from "@/components/JunglePlants";
 import { hashSeed, mulberry32 } from "@/lib/rng";
 import { introStorageKey } from "@/lib/season-intro";
+import { introMark, trackPhases } from "@/lib/intro-marks";
 import type { ShapeIntroVariant } from "@/lib/season-shape";
 import type { IntroIdentity } from "./SeasonIntro";
 import styles from "./shape-intro.module.css";
@@ -161,6 +162,7 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
   const welcome = `WELCOME TO ${current.nombre.toUpperCase()}`;
   const phrase = current.text;
   const close = useCallback(() => {
+    introMark("end");
     seen.add(key);
     try { sessionStorage.setItem(key, "1"); } catch { /* Storage is optional. */ }
     scope.current?.close();
@@ -169,6 +171,13 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
     onState({ introOpen: false, ready: true });
     if (wasReplay.current) replay.current?.focus({ preventScroll: true });
   }, [key, onState, scope]);
+
+  useEffect(() => {
+    // Sólo montaje/desmontaje: detecta remounts por hidratación o StrictMode.
+    introMark("mount", { variant, ssrOpen: Boolean(scope.current?.open), preflight: "introPreflight" in document.documentElement.dataset });
+    return () => introMark("unmount");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -182,6 +191,7 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
       let remembered = seen.has(key);
       try { remembered ||= sessionStorage.getItem(key) === "1"; } catch { /* Memory fallback. */ }
       const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      introMark("decide", { remembered, navigation: nav?.type ?? null });
       if (!remembered && nav?.type !== "back_forward") {
         setOpen(true);
       } else {
@@ -207,7 +217,8 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
     try { remembered ||= sessionStorage.getItem(key) === "1"; } catch { /* Memory fallback. */ }
     if (remembered && !wasReplay.current) return;
     if (dialog.open) dialog.close();
-    try { dialog.showModal(); } catch { close(); return; }
+    try { dialog.showModal(); } catch { introMark("showmodal-failed"); close(); return; }
+    introMark("open", { reduced });
     dialog.dataset.active = "";
     delete document.documentElement.dataset.introPreflight;
     onState({ introOpen: true, ready: true });
@@ -310,9 +321,18 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
     ]));
     let controls: ReturnType<typeof animate> | undefined;
     let raf = 0;
+    let stopPhases = () => {};
+    const phases: [string, number][] = reduced
+      ? [["tape", REDUCED_TAPE_AT], ["out", REDUCED_OUT_AT]]
+      : grow
+        ? [["draw", 0], ["vines", GROW.VINE_AT], ["leaves", GROW.LEAF_AT], ["hit", GROW.HIT_AT], ["tape", GROW.TAPE_AT],
+          ["breath", GROW.BREATH_AT], ["tape-out", GROW.TAPE_OUT_AT], ["iris", GROW.IRIS_AT]]
+        : [["draw", 0], ["flicker", FLICKER_AT], ["hit", HIT_AT], ["tape", TAPE_AT], ["second-hit", SECOND_HIT_AT],
+          ["tape-out", TAPE_OUT_AT], ["iris", IRIS_AT]];
     const animated = dialog.querySelectorAll<HTMLElement>("[data-paper], [data-outer], [data-inner], [data-flash], [data-ring-stage], [data-primary], [data-secondary], [data-leaf]");
     const startAnimation = async () => {
       await document.fonts.ready;
+      introMark("fonts-ready");
       if (disposed || skipping || document.hidden) return;
       raf = requestAnimationFrame(() => {
         raf = requestAnimationFrame(() => {
@@ -320,6 +340,8 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
           animated.forEach((el) => { el.style.willChange = "transform, opacity, clip-path"; });
           dialog.dataset.started = String(performance.now());
           controls = animate(sequence);
+          introMark("start", { variant, reduced });
+          stopPhases = trackPhases(() => controls, phases);
           finishAfter(controls);
         });
       });
@@ -332,6 +354,8 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
     void startAnimation();
     skipRef.current = () => {
       if (skipping) return;
+      introMark("skip", { time: controls?.time ?? null });
+      stopPhases();
       skipping = true;
       generation++;
       controls?.stop();
@@ -356,7 +380,7 @@ export default function ShapeIntro({ current, variant, onState, showReplay, path
     window.addEventListener("keydown", keydown);
     document.addEventListener("visibilitychange", hidden);
     return () => {
-      disposed = true; cancelAnimationFrame(raf); controls?.stop();
+      disposed = true; cancelAnimationFrame(raf); stopPhases(); controls?.stop();
       animated.forEach((el) => { el.style.willChange = ""; });
       delete dialog.dataset.active; delete dialog.dataset.started; skipRef.current = () => {};
       window.removeEventListener("keydown", keydown); document.removeEventListener("visibilitychange", hidden);

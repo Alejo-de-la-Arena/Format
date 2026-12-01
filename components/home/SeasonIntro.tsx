@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { getShapePath } from "@/components/shapePaths";
 import { introStorageKey, shouldAutoIntro, type IntroMotion } from "@/lib/season-intro";
 import { shapeIntroVariant } from "@/lib/season-shape";
+import { introMark } from "@/lib/intro-marks";
 import type { Forma } from "@/lib/types";
 import styles from "./home-motion.module.css";
 import ShapeIntro from "./ShapeIntro";
@@ -61,13 +62,27 @@ function LegacySeasonIntro({ current, onState, showReplay = false, pathname }: {
   const [entered, setEntered] = useState(false);
   const wasReplay = useRef(false);
   const key = introStorageKey(current);
+  const shown = useRef(false);
   const close = useCallback(() => {
+    introMark("end");
+    // Como Pulse/Jungle: la visita queda recordada al completar (o saltear),
+    // no al empezar; una recarga a mitad de la intro la vuelve a mostrar.
+    if (shown.current) {
+      shown.current = false;
+      seenInMemory.add(key);
+      try { sessionStorage.setItem(key, "1"); } catch { /* Storage is optional. */ }
+    }
     dialog.current?.close?.();
     releasePreflight();
     setOpen(false);
     onState({ introOpen: false, ready: true });
     if (wasReplay.current) replay.current?.focus({ preventScroll: true });
-  }, [onState]);
+  }, [key, onState]);
+
+  useEffect(() => {
+    introMark("mount", { variant: "legacy", preflight: "introPreflight" in document.documentElement.dataset });
+    return () => introMark("unmount");
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -80,9 +95,9 @@ function LegacySeasonIntro({ current, onState, showReplay = false, pathname }: {
       let seen = seenInMemory.has(key);
       try { seen ||= sessionStorage.getItem(key) === "1"; } catch { /* Memory fallback. */ }
       const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      introMark("decide", { seen, navigation: nav?.type ?? null });
       if (shouldAutoIntro({ seen, reduced: media.matches, returning: nav?.type === "back_forward" })) {
-        seenInMemory.add(key);
-        try { sessionStorage.setItem(key, "1"); } catch { /* Storage is optional. */ }
+        shown.current = true;
         setEntered(true);
         setOpen(true);
       } else {
@@ -106,7 +121,9 @@ function LegacySeasonIntro({ current, onState, showReplay = false, pathname }: {
     if (!open || !element) return;
     const startedAt = performance.now();
     // Native modal: focus containment, inert page, Escape. No fake loading gate.
-    try { if (!element.open) element.showModal(); } catch { close(); return; }
+    try { if (!element.open) element.showModal(); } catch { introMark("showmodal-failed"); close(); return; }
+    introMark("open");
+    if (entered) introMark("start", { variant: "legacy" });
     // `showModal` and this release share the same task, so the first visible
     // frame contains the modal and never the page underneath by itself.
     releasePreflight();
@@ -147,10 +164,12 @@ function LegacySeasonIntro({ current, onState, showReplay = false, pathname }: {
         <span aria-hidden>↻</span> Repetir intro
       </button>}
       <dialog ref={dialog} className={styles.intro} aria-labelledby="season-welcome"
-        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); close(); } }}
-        onCancel={(e) => { e.preventDefault(); close(); }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); introMark("skip"); close(); } }}
+        onCancel={(e) => { e.preventDefault(); introMark("skip"); close(); }}
         style={{ "--intro-accent": current.color, "--intro-duration": `${INTRO_MS}ms` } as CSSProperties}>
         {open && entered && <div key={run} className={styles.film} tabIndex={-1} autoFocus
+          // Cada animación CSS que arranca es una fase real del timeline.
+          onAnimationStart={(e) => introMark(`phase:${e.animationName}`)}
           data-motion={current.motion}>
           <Assembly forma={current.forma} numero={current.numero} />
           <h2 id="season-welcome" className={styles.welcome}

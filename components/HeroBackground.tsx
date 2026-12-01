@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Forma } from "@/lib/types";
 import { isDoubleLine, normalizeForma } from "@/lib/season-shape";
-import { roundedDiamondPath } from "@/components/shapePaths";
+import { getShapePath } from "@/components/shapePaths";
+import { heroMark } from "@/lib/intro-marks";
 
 /** Fijo — mismo valor que --color-paper en app/globals.css. */
 const PAPER = "#c8d0d2";
@@ -14,7 +15,7 @@ const CELL_MOBILE = 3;
 const RING_STROKE_CELLS = 1.5;
 const RING_GAP_CELLS = 2.5;
 
-/** season.forma → índice de forma para el uniform uShape del shader. */
+/** season.forma → #define SHAPE del shader (una forma por programa). */
 const SHAPE_INDEX: Record<Forma, number> = {
   square: 0,
   circle: 1,
@@ -51,8 +52,11 @@ const FRAGMENT = /* glsl */ `
   uniform float uCellPx;
   uniform vec3 uAccent;
   uniform vec3 uPaper;
-  uniform float uShape;
   uniform vec2 uPointer;
+  // Una forma por programa (#define SHAPE, ver SHAPE_INDEX): con la forma como
+  // constante el compilador descarta las demás ramas. Con un uniform, ANGLE
+  // D3D11 (Chrome en Windows) tardaba 10–21s en compilar el programa completo.
+  const float uShape = float(SHAPE);
 
   // Jungle keeps six upright diamond treatments, visible from the first frame.
   // Other Seasons retain their eight original print treatments.
@@ -165,18 +169,30 @@ const FRAGMENT = /* glsl */ `
   }
 
   float sdShape(vec2 p, float shapeId, float r) {
-    if (shapeId < 0.5) return sdBox(p, vec2(r * 0.82));
-    if (shapeId < 1.5) return sdCircle(p, r);
-    if (shapeId < 2.5) return sdTriangle(p, r * 0.95);
-    if (shapeId < 3.5) return sdHexagon(p, r * 0.9);
-    if (shapeId < 4.5) return sdInfinity(p, r * 1.05);
-    if (shapeId < 5.5) return sdCross(p, r * 0.8);
+  #if SHAPE == 0
+    return sdBox(p, vec2(r * 0.82));
+  #elif SHAPE == 1
+    return sdCircle(p, r);
+  #elif SHAPE == 2
+    return sdTriangle(p, r * 0.95);
+  #elif SHAPE == 3
+    return sdHexagon(p, r * 0.9);
+  #elif SHAPE == 4
+    return sdInfinity(p, r * 1.05);
+  #elif SHAPE == 5
+    return sdCross(p, r * 0.8);
+  #else
     float halfWidth = uCellPx * ${RING_STROKE_CELLS} * .5 / pulseFrameScale();
     float gap = uCellPx * ${RING_GAP_CELLS} / pulseFrameScale();
-    if (shapeId > 6.5) return sdDoubleDiamond(p, r, halfWidth, gap);
+    #if SHAPE == 7
+    return sdDoubleDiamond(p, r, halfWidth, gap);
+    #else
     return min(sdRing(p, r, halfWidth), sdRing(p, max(halfWidth, r - 2.0 * halfWidth - gap), halfWidth));
+    #endif
+  #endif
   }
 
+  #if SHAPE == 7
   float sdDiamondVariant(vec2 p, float variant, float r) {
     float halfWidth = uCellPx * ${RING_STROKE_CELLS} * .5 / pulseFrameScale();
     float gap = uCellPx * ${RING_GAP_CELLS} / pulseFrameScale();
@@ -200,6 +216,7 @@ const FRAGMENT = /* glsl */ `
     return min(sdDoubleDiamond(q, r * .94, halfWidth, gap),
       abs(sdRoundDiamond(q, r * .6)) - halfWidth * .6);
   }
+  #endif
 
   vec2 rotatePoint(vec2 p, float angle) {
     float c = cos(angle), s = sin(angle);
@@ -220,7 +237,9 @@ const FRAGMENT = /* glsl */ `
 
   // Eight print treatments of ONE identity. No future Season shapes.
   float sdVariant(vec2 p, vec2 noiseP, float shapeId, float variantId, float r) {
-    if (shapeId > 6.5) return sdDiamondVariant(p, variantId, r);
+  #if SHAPE == 7
+    return sdDiamondVariant(p, variantId, r);
+  #else
     float d = 1.0;
     if (variantId < 0.5) d = sdShape(printPoint(p, noiseP, sin(uTime * .4) * .12, shapeId), shapeId, r);
     else if (variantId < 1.5) d = abs(sdShape(p, shapeId, r)) - .07;
@@ -245,6 +264,7 @@ const FRAGMENT = /* glsl */ `
       d = max(sdShape(tiled, shapeId, .23), sdShape(p, shapeId, r * 1.05));
     }
     return d;
+  #endif
   }
 
   // Static reduced-motion contours retain the exact pixel-based radius and stroke.
@@ -305,16 +325,78 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
+/** Si el shader no está listo a los 8s, queda la imagen estática y no se reintenta en la visita. */
+const COMPILE_TIMEOUT_MS = 8000;
+const GAVE_UP_KEY = "format:hero-shader:off";
+let gaveUpThisVisit = false;
+
+function shaderGaveUp() {
+  if (gaveUpThisVisit) return true;
+  try { return sessionStorage.getItem(GAVE_UP_KEY) === "1"; } catch { return false; }
+}
+
+function giveUpShader() {
+  gaveUpThisVisit = true;
+  try { sessionStorage.setItem(GAVE_UP_KEY, "1"); } catch { /* Memoria alcanza. */ }
+}
+
+const yieldToMain = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** Resuelve cuando la intro terminó (el hero deja de estar pausado) y el main thread está libre.
+ * Sin intro (visita recordada, reduced motion, otra página) resuelve en el primer idle. */
+function afterIntroAndIdle(paused: { current: boolean }, disposed: () => boolean) {
+  return new Promise<void>((resolve) => {
+    const idle = () => {
+      if ("requestIdleCallback" in window) requestIdleCallback(() => resolve(), { timeout: 2000 });
+      else setTimeout(resolve, 200);
+    };
+    const check = () => {
+      if (disposed()) return resolve();
+      if (paused.current) setTimeout(check, 150);
+      else idle();
+    };
+    check();
+  });
+}
+
+/**
+ * Trama halftone estática de la forma, mientras compila el shader (o si no
+ * llega nunca). Mismo color, opacidad y escala aproximada que el primer frame.
+ */
+function StaticHalftone({ forma, accent, hidden }: { forma: Forma; accent: string; hidden: boolean }) {
+  const double = isDoubleLine(forma);
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'><path d='${getShapePath(forma)}' fill='white'/></svg>`,
+  )}")`;
+  return (
+    <div aria-hidden data-hero-static
+      className={`pointer-events-none absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none ${hidden ? "opacity-0" : "opacity-60"}`}
+      style={{ containerType: "size" }}>
+      <div className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2" style={{
+        top: double ? "50%" : "52%",
+        width: `calc(min(100cqw, 100cqh) * ${double ? .76 : 1.4})`,
+        aspectRatio: "1",
+        backgroundImage: `radial-gradient(circle closest-side, ${accent} 92%, transparent 100%)`,
+        backgroundSize: "clamp(3px, .42vw + 1.4px, 6px) clamp(3px, .42vw + 1.4px, 6px)",
+        maskImage: mask, WebkitMaskImage: mask,
+        maskSize: "100% 100%", WebkitMaskSize: "100% 100%",
+      }} />
+    </div>
+  );
+}
+
 /**
  * Fondo animado del hero: trama halftone a pantalla completa donde la
  * forma de la Season se arma y disuelve en loop, deformada por un flow
  * field de ruido (domain warping) evaluado sobre un SDF. Un único plano +
  * shader custom, sin partículas ni geometría instanciada.
  *
- * Vive sólo en el hero. Decorativo: si WebGL o three fallan, el <header>
- * conserva su propio fondo. Jungle incluye un rombo SVG mientras carga WebGL.
- * Respeta prefers-reduced-motion
- * (un frame estático). Pausa fuera de viewport / pestaña oculta.
+ * Vive sólo en el hero. Decorativo: mientras compila (o si WebGL, three o el
+ * shader fallan) queda una trama estática de la forma. El programa se compila
+ * para la forma de la Season activa sola, después de la intro y en idle; con
+ * KHR_parallel_shader_compile la compilación no bloquea el main thread.
+ * Respeta prefers-reduced-motion (un frame estático). Pausa fuera de
+ * viewport / pestaña oculta.
  */
 export default function HeroBackground({
   forma,
@@ -327,7 +409,8 @@ export default function HeroBackground({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [painted, setPainted] = useState(false);
-  const diamond = normalizeForma(forma) === "double-diamond";
+  const shape = normalizeForma(forma);
+  const diamond = shape === "double-diamond";
   const pausedRef = useRef(paused);
   const updateRef = useRef<() => void>(() => {});
   useEffect(() => { pausedRef.current = paused; updateRef.current(); }, [paused]);
@@ -339,22 +422,39 @@ export default function HeroBackground({
 
     let disposed = false;
     let cleanup = () => {};
+    setPainted(false);
+    if (shaderGaveUp()) { heroMark("static-only"); return; }
 
     (async () => {
+      // three (~1 MB de JS), el contexto WebGL (~300ms de IPC con la GPU) y la
+      // compilación arrancan cuando termina la intro y hay un momento libre:
+      // nada de eso compite con la intro. Mientras, se ve la trama estática.
+      heroMark("deferred");
+      await afterIntroAndIdle(pausedRef, () => disposed);
+      if (disposed) return;
       let THREE: typeof import("three");
+      heroMark("three-import");
       try {
         THREE = await import("three");
       } catch {
         return;
       }
+      heroMark("three-ready");
+      // Ceder el main thread entre evaluar three, crear el contexto y compilar:
+      // tres tareas cortas en vez de una larga.
+      await yieldToMain();
       if (disposed) return;
 
       let renderer: import("three").WebGLRenderer;
+      heroMark("context-start");
       try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "low-power" });
       } catch {
         return;
       }
+      heroMark("context-end");
+      // Sin el getProgramParameter(LINK_STATUS) sincrónico del primer uso en producción.
+      renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
       const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
       const scene = new THREE.Scene();
@@ -362,22 +462,58 @@ export default function HeroBackground({
 
       const uniforms = {
         // Double outlines start fully visible, also in reduced motion.
-        uTime: { value: isDoubleLine(normalizeForma(forma)) ? 0 : .7 },
+        uTime: { value: isDoubleLine(shape) ? 0 : .7 },
         uCellPx: { value: CELL_DESKTOP },
         uResolution: { value: new THREE.Vector2(1, 1) },
         uAccent: { value: new THREE.Vector3(...hexToVec3(accent)) },
         uPaper: { value: new THREE.Vector3(...hexToVec3(diamond ? "#ffffff" : PAPER)) },
-        uShape: { value: SHAPE_INDEX[normalizeForma(forma)] },
         uPointer: { value: new THREE.Vector2(0, 0) },
       };
 
       const material = new THREE.ShaderMaterial({
         vertexShader: VERTEX,
         fragmentShader: FRAGMENT,
+        defines: { SHAPE: SHAPE_INDEX[shape] },
         uniforms,
       });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
       scene.add(mesh);
+      const release = () => {
+        mesh.geometry.dispose();
+        material.dispose();
+        renderer.dispose();
+      };
+
+      // Compilar antes del primer render: con KHR_parallel_shader_compile, en otro
+      // hilo; sin la extensión, el primer uso bloquea, pero el programa de una sola
+      // forma es chico y ya pasó la intro.
+      const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
+      await yieldToMain();
+      if (disposed) { release(); return; }
+      heroMark("compile-start", { parallel });
+      let timer = 0;
+      const compiling = renderer.compileAsync(scene, camera).then(() => true, () => false);
+      const ready = await Promise.race([
+        compiling,
+        new Promise<false>((resolve) => { timer = window.setTimeout(() => resolve(false), COMPILE_TIMEOUT_MS); }),
+      ]);
+      clearTimeout(timer);
+      // compileAsync no se puede cancelar: consulta isReady() cada 10ms hasta que el
+      // programa esté listo. Para abandonarlo, ese programa deja de esperar y se
+      // libera recién cuando la promesa resuelve (liberar antes rompe su loop).
+      const abandon = () => {
+        const program = (renderer.properties.get(material) as { currentProgram?: { isReady: () => boolean } }).currentProgram;
+        if (program) program.isReady = () => true;
+        void compiling.finally(release);
+      };
+      if (disposed) { if (ready) release(); else abandon(); return; }
+      if (!ready) {
+        heroMark("compile-timeout");
+        giveUpShader();
+        abandon();
+        return;
+      }
+      heroMark("compile-ready");
 
       let lastW = 0;
       let lastH = 0;
@@ -390,9 +526,12 @@ export default function HeroBackground({
           height * renderer.getPixelRatio(),
         );
         uniforms.uCellPx.value = (width < 768 ? CELL_MOBILE : CELL_DESKTOP) * renderer.getPixelRatio();
+        const first = !lastW;
         lastW = width;
         lastH = height;
+        if (first) heroMark("first-render-start");
         renderer.render(scene, camera);
+        if (first) heroMark("first-render-end");
         setPainted(true);
       }
       resize(parent.clientWidth, parent.clientHeight);
@@ -462,9 +601,7 @@ export default function HeroBackground({
         parent.removeEventListener("pointermove", onPointerMove);
         parent.removeEventListener("pointerleave", resetPointer);
         cancelAnimationFrame(raf);
-        mesh.geometry.dispose();
-        material.dispose();
-        renderer.dispose();
+        release();
       };
     })();
 
@@ -472,20 +609,15 @@ export default function HeroBackground({
       disposed = true;
       cleanup();
     };
-  }, [forma, accent, diamond]);
+  }, [shape, accent, diamond]);
 
   return (
     <>
-    {diamond && !painted && <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center" data-hero-placeholder>
-      <svg viewBox="0 0 100 100" fill="none" stroke={accent} strokeWidth="1.1" opacity=".6"
-        style={{ width: "min(72vw, calc(72svh - 56.16px))", height: "auto" }}>
-        {[49, 43].map((radius) => <path key={radius} d={roundedDiamondPath(50, 50, radius, radius * .12)} />)}
-      </svg>
-    </div>}
+    <StaticHalftone forma={shape} accent={accent} hidden={painted} />
     <canvas
       ref={canvasRef}
       aria-hidden
-      className="absolute inset-0 h-full w-full opacity-60"
+      className={`absolute inset-0 h-full w-full transition-opacity duration-300 motion-reduce:transition-none ${painted ? "opacity-60" : "opacity-0"}`}
     />
     </>
   );
