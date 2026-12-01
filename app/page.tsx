@@ -1,5 +1,4 @@
 import Link from "next/link";
-import EclipseGarland from "@/components/EclipseGarland";
 import Nav from "@/components/Nav";
 import Hero from "@/components/Hero";
 import Footer from "@/components/Footer";
@@ -46,7 +45,6 @@ export default async function Home() {
   const proximosConFlyer = proximosConFlyerAll.slice(0, 6);
   const pasados = pasadosAll.slice(0, 6);
   const heroSeason = activeSeason;
-  const eclipse = activeSeason?.forma === "eclipse";
   // Opening (especial=true) de la Season activa, para "te espera el viernes DD.MM".
   const activeOpening = activeSeason ? especiales.find((f) => f.seasonSlug === activeSeason.slug) : undefined;
   // El aftermovie y su portada pertenecen a la Season activa; si todavía no
@@ -106,7 +104,6 @@ export default async function Home() {
         </section>
       )}
 
-      {eclipse && <EclipseGarland tone="paper" />}
       {/* EDICIONES ANTERIORES — slider con fotos de la puesta en escena */}
       <section id="archivo" className={sectionPad}>
         <div className={wrap}>
@@ -138,7 +135,6 @@ export default async function Home() {
         </div>
       </section>
 
-      {eclipse && <EclipseGarland tone="ink" />}
       {/* FORMAT EXPERIENCE — banda ink, copy corto, link a página propia */}
       <section id="experience" className={`bg-ink text-paper ${sectionPad}`}>
         <div className={wrap}>
