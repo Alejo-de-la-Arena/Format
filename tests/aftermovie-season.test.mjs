@@ -24,5 +24,11 @@ test('empty histories and future videos are safe; display names keep requested c
  assert.equal(getAftermovieSeason(origin,[pulse]),origin);
  assert.equal(getAftermovieSeason(pulse,[]),null);
  assert.equal(seasonDisplayName('PULSE'),'Pulse');
+});
+test('a Season that has not started never shows its own aftermovie',()=>{
+ const early={...pulse,aftermovieUrl:ascent.aftermovieUrl};
+ assert.equal(getAftermovieSeason(early,[origin,ascent],{today:'2026-10-01'}),ascent);
+ assert.equal(getAftermovieSeason(early,[origin,ascent],{today:'2026-10-09'}),early);
+ assert.equal(getAftermovieSeason(early,[origin,ascent],{startsOn:'2026-10-16',today:'2026-10-10'}),ascent);
  assert.equal(seasonDisplayName('Ascent'),'Ascent');
 });

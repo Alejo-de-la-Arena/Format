@@ -5,6 +5,7 @@ import { useAnimate, type AnimationSequence } from "motion/react";
 import { EDGES } from "@/components/TapeBlock";
 import { ECLIPSE_72 } from "@/components/shapePaths";
 import { introStorageKey } from "@/lib/season-intro";
+import { readableTextOn } from "@/lib/color-contrast";
 import { introMark, trackPhases } from "@/lib/intro-marks";
 import type { IntroIdentity } from "./SeasonIntro";
 import styles from "./eclipse-intro.module.css";
@@ -377,7 +378,7 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
             <span style={{ clipPath: EDGES[2] }}>{welcome}</span>
           </h2>
           {phrase && <p data-secondary className={styles.secondary}>
-            <span style={{ clipPath: EDGES[1] }}>{phrase}</span>
+            <span style={{ clipPath: EDGES[1], background: current.color, color: readableTextOn(current.color) }}>{phrase}</span>
           </p>}
         </div>
         <span className={styles.edition}>FORMAT / {current.numero.padStart(3, "0")}</span>

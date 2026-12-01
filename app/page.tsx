@@ -49,8 +49,9 @@ export default async function Home() {
   const eclipse = activeSeason?.forma === "eclipse";
   // Opening (especial=true) de la Season activa, para "te espera el viernes DD.MM".
   const activeOpening = activeSeason ? especiales.find((f) => f.seasonSlug === activeSeason.slug) : undefined;
-  // El aftermovie y su portada pertenecen a la Season activa.
-  const experienceSeason = getAftermovieSeason(activeSeason, seasons);
+  // El aftermovie y su portada pertenecen a la Season activa; si todavía no
+  // empezó (Opening posterior a hoy), se usa el de la Season anterior.
+  const experienceSeason = getAftermovieSeason(activeSeason, seasons, { startsOn: activeOpening?.fecha });
   const aftermovieFallback = experienceSeason && activeSeason && experienceSeason.slug !== activeSeason.slug;
   const experienceColors = experienceSeason ? getSeasonColors(experienceSeason) : null;
   // Se filtra por URL parseable y no sólo por "hay algo cargado": una URL
