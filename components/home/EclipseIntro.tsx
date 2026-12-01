@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAnimate, type AnimationSequence } from "motion/react";
 import { EDGES } from "@/components/TapeBlock";
 import { ECLIPSE_72 } from "@/components/shapePaths";
-import { hashSeed, mulberry32 } from "@/lib/rng";
 import { introStorageKey } from "@/lib/season-intro";
 import { introMark, trackPhases } from "@/lib/intro-marks";
 import type { IntroIdentity } from "./SeasonIntro";
@@ -14,13 +13,12 @@ import styles from "./eclipse-intro.module.css";
  * Entrada de ECLIPSE: papel con el sol ámbar → la luna entra en diagonal y lo
  * tapa → totalidad: el fondo pasa a tinta (la única vez que el sitio usa fondo
  * oscuro) y queda el óvalo negro con el halo ámbar del flyer → anillo de
- * diamante → cintas → la luz vuelve y el fondo vuelve a papel → baja un telón
- * cerrado y sus dos paños se abren hacia los costados revelando la home.
- * Geometría: ECLIPSE (components/shapePaths.ts).
+ * diamante → cintas → la luz vuelve, el fondo vuelve a papel y el óvalo hace
+ * de iris que revela la home. Geometría: ECLIPSE (components/shapePaths.ts).
  *
  * Cada capa (sol, halo, anillo de diamante, luna, noche) es un SVG
- * o un div renderizado una sola vez; sólo se animan transform y opacity (el
- * telón también: los paños se prerenderizan con CSS y sólo se trasladan).
+ * o un div renderizado una sola vez; sólo se animan transform y opacity. El
+ * iris final recorta con clip-path, igual que las entradas de Pulse y Jungle.
  * Mismo ciclo de vida que ShapeIntro: overlay desde el SSR, skip con click o
  * tecla, sessionStorage al completar y versión con movimiento reducido.
  */
@@ -31,8 +29,7 @@ const T = {
   NIGHT: 1.72, NIGHT_DURATION: .4,
   HALO: 1.85, DIAMOND: 2.05, DIAMOND_DURATION: .5,
   TAPE: 2.35, TAPE_DURATION: .45, TAPE_DELAY: .15, TAPE_OUT: 3.35,
-  DAWN: 3.4, DAWN_DURATION: .6,
-  CURTAIN: 3.95, CURTAIN_DURATION: .45, OPEN: 4.5, OPEN_DURATION: .9, TOTAL: 5.4,
+  DAWN: 3.4, DAWN_DURATION: .6, IRIS: 3.95, TOTAL: 4.65,
 };
 const REDUCED = { TAPE: .12, TAPE_DURATION: .18, OUT: .75, OUT_DURATION: .25 };
 const DRAW_EASE: [number, number, number, number] = [.7, 0, .2, 1];
@@ -43,61 +40,25 @@ const MOON_FROM = { x: "-150%", y: "95%" };
 const MOON_TO = { x: "150%", y: "-95%" };
 /** La luna es apenas más grande que el sol: en la totalidad lo tapa por completo. */
 const MOON_SCALE = 1.03;
-/** Las capas usan el viewBox 72 de ECLIPSE_72 en una caja 72/(2·ry) veces el ancho del cielo. */
+/** Las capas usan el viewBox 72 de ECLIPSE_72 en una caja 72/(2·ry) veces el ancho del cielo
+ * (el semieje menor del óvalo mide la mitad del cielo × 0,72). */
+const SKY_RY = .36;
 
 const seen = new Set<string>();
 
-/** Paño fuerte para abrir el telón (ease-in-out marcado). */
-const CURTAIN_EASE: [number, number, number, number] = [.83, 0, .17, 1];
-/** Borde inferior apenas ondulado de cada paño (clip-path fijo, no se anima). */
-const CURTAIN_HEM = "polygon(0 0, 100% 0, " + Array.from({ length: 25 }, (_, i) => {
-  const x = 100 - i * 100 / 24;
-  return `${x.toFixed(2)}% calc(100% - ${(8 + 8 * Math.sin(i * Math.PI / 2.4)).toFixed(1)}px)`;
-}).join(", ") + ")";
-
-/**
- * Pliegues del telón: perfiles irregulares (anchos y profundidades distintos,
- * fijos por semilla para que servidor y cliente coincidan). Devuelve las
- * máscaras de sombra (fondos de pliegue), luz (crestas) y fruncido (arriba).
- */
-function folds(seed: string) {
-  const random = mulberry32(hashSeed(seed));
-  const pct = (n: number) => `${Math.min(100, n).toFixed(2)}%`;
-  const profile = (min: number, max: number, stops: (x0: number, w: number, depth: number) => [number, number][]) => {
-    const list: [number, number][] = [];
-    for (let x = 0; x < 100;) {
-      const w = min + random() * (max - min);
-      list.push(...stops(x, w, .7 + random() * .3));
-      x += w;
-    }
-    return "linear-gradient(90deg, " + list.map(([x, a]) => `rgb(0 0 0 / ${a.toFixed(2)}) ${pct(x)}`).join(", ") + ")";
-  };
-  const shadow = profile(4, 13, (x, w, d) => [[x, d], [x + w * .16, d * .5], [x + w * .36, 0], [x + w * .7, d * .12], [x + w * .9, d * .7]]);
-  const light = profile(4, 13, (x, w, d) => [[x, 0], [x + w * .3, 0], [x + w * .5, d * .75], [x + w * .66, 0]]);
-  const gather = profile(.8, 2.4, (x, w, d) => [[x, d], [x + w * .45, 0], [x + w * .8, d * .5]]);
-  return { shadow, light, gather };
-}
-const FOLDS = { left: folds("eclipse-curtain-left"), right: folds("eclipse-curtain-right") };
-
-function CurtainPanel({ side }: { side: "left" | "right" }) {
-  const { shadow, light, gather } = FOLDS[side];
-  // Los pliegues conservan su escala en pantallas angostas: la máscara mide al menos 700px
-  // y se recorta desde el borde exterior del paño.
-  const size = "max(100%, 700px) 100%";
-  const position = side === "left" ? "left top" : "right top";
-  const mask = (image: string, extra = "") => ({
-    maskImage: image, WebkitMaskImage: image, maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat",
-    maskSize: size + extra, WebkitMaskSize: size + extra, maskPosition: position + (extra && `, ${position}`), WebkitMaskPosition: position + (extra && `, ${position}`),
+/** Óvalo del eclipse (misma proporción y giro que la forma) como lista de puntos en px. */
+function ovalPoints(x: number, y: number, ry: number) {
+  const rx = ry * ECLIPSE_72.rx / ECLIPSE_72.ry;
+  const a = ECLIPSE_72.rotation * Math.PI / 180;
+  return Array.from({ length: 65 }, (_, i) => {
+    const t = i / 64 * Math.PI * 2;
+    const [lx, ly] = [rx * Math.cos(t), ry * Math.sin(t)];
+    return `${x + lx * Math.cos(a) - ly * Math.sin(a)}px ${y + lx * Math.sin(a) + ly * Math.cos(a)}px`;
   });
-  const top = "linear-gradient(to bottom, #000 0, rgb(0 0 0 / .75) 30px, transparent 96px)";
-  return (
-    <div data-curtain={side} className={`${styles.panel} ${styles[side]}`}
-      style={{ clipPath: CURTAIN_HEM, transform: "translateY(-100%)" }}>
-      <div className={styles.foldLight} style={mask(light)} />
-      <div className={styles.foldShadow} style={mask(shadow)} />
-      <div className={styles.foldGather} style={{ ...mask(`${gather}, ${top}`, ", 100% 100%"), maskComposite: "intersect", WebkitMaskComposite: "source-in" }} />
-    </div>
-  );
+}
+function irisCutout(x: number, y: number, ry: number) {
+  const hole = ovalPoints(x, y, ry);
+  return "polygon(evenodd, 0px 0px, 100% 0px, 100% 100%, 0px 100%, 0px 0px, " + hole.join(", ") + ", " + hole[0] + ")";
 }
 
 const { cx, cy, rx, ry, rotation, halo } = ECLIPSE_72;
@@ -265,15 +226,36 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
     const gutter = innerWidth - document.documentElement.clientWidth;
     if (gutter > 0) body.style.paddingRight = `${parseFloat(getComputedStyle(body).paddingRight) + gutter}px`;
     body.style.overflow = "hidden";
-    // Telón: baja cerrado, ya tapando todo se ocultan papel y cielo, y los paños
-    // se abren hacia los costados dejando ver la home.
-    const curtain = (at: number, drop = true): AnimationSequence => [
-      ["[data-curtain]", { y: drop ? ["-100%", "0%"] : "0%" }, { at, duration: drop ? T.CURTAIN_DURATION : 0, ease: [.3, 0, .2, 1] }],
-      ["[data-bg], [data-sky], [data-night], [data-edition], [data-primary], [data-secondary]", { opacity: 0 },
-        { at: at + (drop ? T.CURTAIN_DURATION : 0), duration: 0 }],
-      ["[data-curtain=\"left\"]", { x: [null, "-100%"] }, { at: at + (drop ? T.OPEN - T.CURTAIN : 0), duration: drop ? T.OPEN_DURATION : .6, ease: CURTAIN_EASE }],
-      ["[data-curtain=\"right\"]", { x: [null, "100%"] }, { at: at + (drop ? T.OPEN - T.CURTAIN : 0), duration: drop ? T.OPEN_DURATION : .6, ease: CURTAIN_EASE }],
-    ];
+    const home = document.querySelector<HTMLElement>("[data-home-content]");
+    const oldClip = home?.style.clipPath ?? "";
+
+    // El disco del sol se vuelve la ventana que revela la home.
+    const iris = (at: number): AnimationSequence => {
+      const rect = dialog.querySelector<HTMLElement>("[data-sky]")!.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      // Semieje menor del óvalo en px y el que alcanza para cubrir toda la pantalla.
+      const radius = rect.width * SKY_RY;
+      const maxRadius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 8;
+      const duration = T.TOTAL - T.IRIS;
+      const times = at > 0 ? [0, (at - .001) / (at + duration), at / (at + duration), 1] : [0, 1];
+      const ease = at > 0 ? ["linear", "linear", DRAW_EASE] as const : DRAW_EASE;
+      const seq: AnimationSequence = [
+        ["[data-paper]", { clipPath: at > 0
+          ? [irisCutout(x, y, 0), irisCutout(x, y, 0), irisCutout(x, y, radius), irisCutout(x, y, maxRadius)]
+          : [irisCutout(x, y, radius), irisCutout(x, y, maxRadius)] },
+          { at: 0, duration: at + duration, times, ease: ease as never }],
+        ["[data-sun]", { scale: [1, maxRadius / radius], opacity: [1, 0] }, { at, duration, ease: DRAW_EASE }],
+      ];
+      if (home) {
+        const origin = home.getBoundingClientRect();
+        const [hx, hy] = [x - origin.left, y - origin.top];
+        const start = `polygon(${ovalPoints(hx, hy, radius).join(", ")})`;
+        const end = `polygon(${ovalPoints(hx, hy, maxRadius).join(", ")})`;
+        seq.push([home, { clipPath: at > 0 ? ["none", "none", start, end] : [start, end] },
+          { at: 0, duration: at + duration, times, ease: ease as never }]);
+      }
+      return seq;
+    };
 
     const tapes = (step: AnimationSequence[number]) => phrase || !(Array.isArray(step) && step[0] === "[data-secondary]");
     const sequence: AnimationSequence = (reduced ? [
@@ -301,17 +283,17 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
       ["[data-moon]", { x: [null, MOON_TO.x], y: [null, MOON_TO.y] }, { at: T.DAWN, duration: T.DAWN_DURATION, ease: [.45, 0, .55, 1] }],
       ["[data-halo]", { opacity: [null, 0] }, { at: T.DAWN, duration: .35, ease: "linear" }],
       ["[data-night]", { opacity: [null, 0] }, { at: T.DAWN + .05, duration: .4, ease: "linear" }],
-      ...curtain(T.CURTAIN),
+      ...iris(T.IRIS),
     ] as AnimationSequence).filter(tapes);
 
     const phases: [string, number][] = reduced
       ? [["tape", REDUCED.TAPE], ["out", REDUCED.OUT]]
       : [["sun", T.SUN], ["moon", T.MOON], ["totality", T.NIGHT], ["halo", T.HALO], ["diamond", T.DIAMOND],
-        ["tape", T.TAPE], ["dawn", T.DAWN], ["curtain", T.CURTAIN], ["open", T.OPEN]];
+        ["tape", T.TAPE], ["dawn", T.DAWN], ["iris", T.IRIS]];
     let controls: ReturnType<typeof animate> | undefined;
     let raf = 0;
     let stopPhases = () => {};
-    const animated = dialog.querySelectorAll<HTMLElement>("[data-paper], [data-night], [data-sun], [data-moon], [data-halo], [data-diamond], [data-primary], [data-secondary], [data-curtain]");
+    const animated = dialog.querySelectorAll<HTMLElement>("[data-paper], [data-night], [data-sun], [data-moon], [data-halo], [data-diamond], [data-primary], [data-secondary]");
     let generation = 0;
     const finishAfter = (animation: ReturnType<typeof animate>) => {
       const token = ++generation;
@@ -344,7 +326,10 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
       const exit: AnimationSequence = reduced
         ? [["[data-paper]", { opacity: [null, 0] }, { duration: .15 }]]
         : [
-            ...curtain(0, false),
+            ["[data-night], [data-halo], [data-diamond], [data-primary], [data-secondary]", { opacity: 0 }, { at: 0, duration: 0 }],
+            ["[data-moon]", { x: MOON_TO.x, y: MOON_TO.y }, { at: 0, duration: 0 }],
+            ["[data-sun]", { opacity: 1, scale: 1 }, { at: 0, duration: 0 }],
+            ...iris(0),
           ];
       controls = animate(exit);
       finishAfter(controls);
@@ -363,6 +348,7 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
       delete dialog.dataset.active; delete dialog.dataset.started; skipRef.current = () => {};
       window.removeEventListener("keydown", keydown); document.removeEventListener("visibilitychange", hidden);
       body.style.overflow = overflow; body.style.paddingRight = padding;
+      if (home) home.style.clipPath = oldClip;
       dialog.close();
     };
   }, [animate, close, key, onState, open, phrase, prepared, reduced, run, scope]);
@@ -378,7 +364,7 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
     <dialog open={open} ref={scope} className={styles.intro} aria-labelledby="season-welcome" data-season-intro="eclipse"
       onClick={() => skipRef.current()} onCancel={(event) => { event.preventDefault(); skipRef.current(); }}>
       {open && <div key={run} className={styles.stage} data-paper tabIndex={-1} data-reduced={reduced || undefined}>
-        <div className={styles.paperBg} data-bg aria-hidden><div className={styles.halftone} /></div>
+        <div className={styles.halftone} aria-hidden />
         <div className={styles.night} data-night aria-hidden />
         <div className={styles.sky} data-sky aria-hidden>
           <Halo />
@@ -394,11 +380,7 @@ export default function EclipseIntro({ current, onState, showReplay, pathname }:
             <span style={{ clipPath: EDGES[1] }}>{phrase}</span>
           </p>}
         </div>
-        <span className={styles.edition} data-edition>FORMAT / {current.numero.padStart(3, "0")}</span>
-        <div className={styles.curtains} aria-hidden>
-          <CurtainPanel side="left" />
-          <CurtainPanel side="right" />
-        </div>
+        <span className={styles.edition}>FORMAT / {current.numero.padStart(3, "0")}</span>
       </div>}
     </dialog>
   </>;
