@@ -101,11 +101,12 @@ test("Eclipse: two-disc shape, December Fridays with the opening on 04.12", () =
   assert.equal(isEclipse("eclipse"), true);
   assert.equal(isDoubleLine("eclipse"), false);
   assert.equal(getShapePath("eclipse", "one"), SHAPE_PATHS.eclipse);
-  // La luna queda adentro del sol y la corona es más ancha abajo a la izquierda.
-  const { sun, moon } = ECLIPSE;
-  const offset = Math.hypot(moon.cx - sun.cx, moon.cy - sun.cy);
-  assert.ok(offset + moon.r < sun.r);
-  assert.ok(moon.cx > sun.cx && moon.cy < sun.cy);
+  // Óvalo del flyer: más ancho que alto, inclinado hacia abajo a la derecha, con
+  // el halo corrido hacia abajo a la derecha (más intenso de ese lado).
+  assert.ok(ECLIPSE.ratio > 1.1 && ECLIPSE.ratio < 1.3);
+  assert.ok(ECLIPSE.rotation > 0);
+  assert.ok(ECLIPSE.haloOffset[0] > 0 && ECLIPSE.haloOffset[1] > 0);
+  assert.ok(ECLIPSE.halo > Math.hypot(...ECLIPSE.haloOffset), "el halo rodea todo el borde");
   assert.equal(ECLIPSE_SEASON.forma, "eclipse");
   assert.equal(ECLIPSE_SEASON.intro.motion, "eclipse");
   assert.equal(ECLIPSE_SEASON.intro.text, "BEFORE THE LIGHT RETURNS.");

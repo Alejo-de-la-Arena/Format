@@ -1,7 +1,7 @@
 set role postgres;
 
--- Pendiente de ejecución manual. Suma la forma de ECLIPSE (disco de tinta
--- sobre disco ámbar) y su movimiento de intro ('eclipse'), y conserva los
+-- Pendiente de ejecución manual. Suma la forma de ECLIPSE (óvalo de tinta
+-- con halo ámbar) y su movimiento de intro ('eclipse'), y conserva los
 -- valores de las Seasons anteriores.
 begin;
 

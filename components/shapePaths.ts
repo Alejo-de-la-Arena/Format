@@ -26,18 +26,39 @@ export function roundedDiamondPath(cx: number, cy: number, h: number, cut: numbe
 export const DOUBLE_DIAMOND_INNER = 0.88;
 
 /**
- * ECLIPSE (viewBox 0 0 72 72): sol de acento y luna de tinta corrida arriba a
- * la derecha, así la luz que queda es una corona fina arriba a la derecha y
- * ancha abajo a la izquierda (≈1.2 vs ≈6.8 unidades).
+ * ECLIPSE — medido sobre el flyer del Opening (04.12): un óvalo de tinta con un
+ * halo ámbar alrededor de todo el borde, más intenso abajo a la derecha.
+ * Fuente única de la forma: la leen components/Eclipse.tsx, el shader del hero,
+ * la imagen estática del hero y la intro.
+ *   ratio:      ancho/alto del óvalo (semiejes 213 × 181 px en el flyer).
+ *   rotation:   el eje mayor baja hacia la derecha, en grados (sentido horario en pantalla).
+ *   halo:       grosor medio del halo, en fracciones del semieje menor.
+ *   haloOffset: corrimiento del halo hacia abajo a la derecha (fracciones del semieje menor):
+ *               ~0,13 arriba a la izquierda y ~0,31 abajo a la derecha, como en el flyer.
  */
 export const ECLIPSE = {
-  sun: { cx: 36, cy: 36, r: 28 },
-  moon: { cx: 38, cy: 34, r: 24 },
+  ratio: 1.18,
+  rotation: 30,
+  halo: .22,
+  haloOffset: [.06, .07] as const,
 } as const;
 
-function circlePath({ cx, cy, r }: { cx: number; cy: number; r: number }, reverse = false): string {
-  const sweep = reverse ? 0 : 1;
-  return `M${cx} ${cy - r} A${r} ${r} 0 1 ${sweep} ${cx} ${cy + r} A${r} ${r} 0 1 ${sweep} ${cx} ${cy - r} Z`;
+/** Óvalo y halo en el viewBox 0 0 72 72 (semieje menor 21, centrado y con margen para el halo). */
+export const ECLIPSE_72 = (() => {
+  const ry = 21;
+  const rx = ry * ECLIPSE.ratio;
+  const h = ry * ECLIPSE.halo;
+  return {
+    cx: 36, cy: 36, rx, ry, rotation: ECLIPSE.rotation,
+    halo: { cx: 36 + ECLIPSE.haloOffset[0] * ry, cy: 36 + ECLIPSE.haloOffset[1] * ry, rx: rx + h, ry: ry + h },
+  };
+})();
+
+function ovalPath({ cx, cy, rx, ry, rotation }: { cx: number; cy: number; rx: number; ry: number; rotation: number }): string {
+  const a = rotation * Math.PI / 180;
+  const [dx, dy] = [Math.cos(a) * rx, Math.sin(a) * rx];
+  const f = (n: number) => n.toFixed(2);
+  return `M${f(cx + dx)} ${f(cy + dy)} A${f(rx)} ${f(ry)} ${rotation} 1 1 ${f(cx - dx)} ${f(cy - dy)} A${f(rx)} ${f(ry)} ${rotation} 1 1 ${f(cx + dx)} ${f(cy + dy)} Z`;
 }
 
 /**
@@ -57,9 +78,8 @@ export const SHAPE_PATHS: Record<Forma, string> = {
   // perpendicular, igual que los anillos de Pulse.
   "double-diamond": [32.7, 32.7 * DOUBLE_DIAMOND_INNER].flatMap((h) => [h + 1.53, h - 1.53])
     .map((h, i) => roundedDiamondPath(36, 36, h, h * 0.12, i % 2 === 1)).join(" "),
-  // Silueta de un solo tono: la corona (sol menos luna, giro opuesto = hueco).
-  // Como línea son los dos contornos.
-  eclipse: `${circlePath(ECLIPSE.sun)} ${circlePath(ECLIPSE.moon, true)}`,
+  // Silueta de un solo tono: el óvalo relleno (el halo lo agrega EclipseFill).
+  eclipse: ovalPath(ECLIPSE_72),
   circle: "M36 8 A28 28 0 1 1 35.99 8 Z",
   triangle: "M36 8 L64 62 L8 62 Z",
   square: "M10 10 H62 V62 H10 Z",
@@ -112,8 +132,7 @@ const CIRCLE = { cx: 36, cy: 36, r: 28, points: 14 };
 const JITTER_AMOUNT: Record<Forma, number> = {
   "double-circle": 0,
   "double-diamond": 0,
-  // Dos círculos con una corona de ~1 unidad en el lado fino: cualquier
-  // jitter haría asomar la luna por fuera del sol.
+  // El óvalo es una medida del flyer: sin jitter.
   eclipse: 0,
   square: 2.4,
   triangle: 2,

@@ -47,3 +47,10 @@ export function fechaCorta(iso: string): string {
     .replace(".", "");
   return `${cap(wd)} ${d.getDate()} ${cap(mes)}`;
 }
+
+/** "2026-12-04" → "viernes 04.12" (día de la semana en minúscula, DD.MM). */
+export function fechaPunto(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  const wd = new Intl.DateTimeFormat("es-AR", { weekday: "long" }).format(d);
+  return `${wd} ${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
+}

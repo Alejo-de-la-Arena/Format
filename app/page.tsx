@@ -13,13 +13,14 @@ import HomeReveal from "@/components/home/HomeReveal";
 import {
   getFechasProximasConFlyer,
   getFechasPasadas,
-  getProximaFechaEspecial,
+  getFechasEspeciales,
 } from "@/lib/data/fechas";
 import { getSeasons, getActiveSeason } from "@/lib/data/seasons";
 import { getSeasonColors } from "@/lib/season-colors";
 import { isVideoUrl } from "@/lib/embed";
 import { getAftermoviePoster } from "@/lib/aftermovie-poster";
 import { getAftermovieSeason, seasonDisplayName } from "@/lib/aftermovie-season";
+import { fechaPunto } from "@/lib/dates";
 
 const wrap = "mx-auto max-w-[1400px] px-[clamp(18px,4vw,48px)]";
 const sectionPad = "py-[clamp(44px,5vw,72px)]";
@@ -27,40 +28,18 @@ const sectionPad = "py-[clamp(44px,5vw,72px)]";
 /** Red de seguridad: revalida aunque una mutación desde /admin no dispare revalidatePath. */
 export const revalidate = 300;
 
+/** Sin aftermovie de ninguna Season: texto genérico, sin nombres del lineup. */
 const EXPERIENCE_FALLBACK =
-  "Una noche distinta: escenografía completa, cocktail propio y el mejor lineup. Una vez por mes en la terraza.";
-
-/**
- * Copy de la sección Experience de la home, armado con los datos reales de
- * la próxima fecha especial=true (Season, headliner, trago) en vez de texto
- * fijo — así se actualiza solo cuando cambia la Season/fecha. Si falta algún
- * dato se arma con lo que hay; sin ninguna fecha Experience próxima, cae al
- * texto genérico.
- */
-function experienceCopy(seasonNombre?: string, headliner?: string, cocktail?: string): string {
-  if (!seasonNombre) return EXPERIENCE_FALLBACK;
-
-  const clausulas: string[] = [];
-  if (cocktail) clausulas.push("cocktail de autor");
-  if (headliner) clausulas.push(`nuestro invitado ${headliner}`);
-  clausulas.push("una puesta en escena completa en la terraza");
-
-  const cuerpo =
-    clausulas.length > 1
-      ? `${clausulas.slice(0, -1).join(", ")} y ${clausulas[clausulas.length - 1]}`
-      : clausulas[0];
-
-  return `Format Experience presenta ${seasonNombre}: una noche de ${cuerpo}.`;
-}
+  "Una noche distinta: escenografía completa, cocktail propio y la terraza transformada. Una vez por mes.";
 
 export default async function Home() {
-  const [proximosConFlyerAll, pasadosAll, seasons, activeSeason, proximaExperience] =
+  const [proximosConFlyerAll, pasadosAll, seasons, activeSeason, especiales] =
     await Promise.all([
       getFechasProximasConFlyer(),
       getFechasPasadas(),
       getSeasons(),
       getActiveSeason(),
-      getProximaFechaEspecial(),
+      getFechasEspeciales(),
     ]);
 
   const seasonBySlug = new Map(seasons.map((s) => [s.slug, s]));
@@ -68,14 +47,8 @@ export default async function Home() {
   const pasados = pasadosAll.slice(0, 6);
   const heroSeason = activeSeason;
   const eclipse = activeSeason?.forma === "eclipse";
-  const proximaExperienceSeason = proximaExperience
-    ? seasonBySlug.get(proximaExperience.seasonSlug)
-    : undefined;
-  const experienceParagraph = experienceCopy(
-    proximaExperienceSeason?.nombre,
-    proximaExperience?.lineup?.[0]?.artistas?.[0],
-    proximaExperience?.tragoAutor?.nombre,
-  );
+  // Opening (especial=true) de la Season activa, para "te espera el viernes DD.MM".
+  const activeOpening = activeSeason ? especiales.find((f) => f.seasonSlug === activeSeason.slug) : undefined;
   // El aftermovie y su portada pertenecen a la Season activa.
   const experienceSeason = getAftermovieSeason(activeSeason, seasons);
   const aftermovieFallback = experienceSeason && activeSeason && experienceSeason.slug !== activeSeason.slug;
@@ -176,36 +149,61 @@ export default async function Home() {
                 <br />
                 estrella del mes.
               </h3>
-              <p className="mt-5 max-w-[38ch] text-[17px] text-paper/70">
-                {aftermovieFallback
-                  ? `Así se vivió ${seasonDisplayName(experienceSeason.nombre)}.`
-                  : experienceParagraph}
-              </p>
-              {aftermovieFallback && activeSeason && <div className="mt-4 flex items-center gap-3">
-                <ShapeSticker forma={activeSeason.forma} color={getSeasonColors(activeSeason)[0]} size={48} rotate={-6} />
-                <p className="text-lg font-bold">{seasonDisplayName(activeSeason.nombre)} te espera.</p>
-              </div>}
-              <Link
-                href="/experience"
-                className="label-mono mt-6 inline-flex items-center gap-1.5 bg-accent-1 px-[22px] py-3.5 text-on-accent-1 motion-safe:transition-transform motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1 hover:bg-paper hover:text-ink"
-              >
-                Ver Experience
-              </Link>
-              {aftermovieFallback && <Link href="/proximas-fechas" className="label-mono ml-4 inline-flex min-h-11 items-center underline underline-offset-4">Ver fechas</Link>}
+              {aftermovieFallback && activeSeason ? (
+                <>
+                  <p className="mt-5 text-[clamp(24px,3vw,36px)] font-extrabold leading-tight">
+                    Esto fue {seasonDisplayName(experienceSeason.nombre)}.
+                  </p>
+                  <div className="mt-4 flex items-center gap-3">
+                    <ShapeSticker forma={activeSeason.forma} color={getSeasonColors(activeSeason)[0]} size={48} rotate={-6} />
+                    <p className="text-lg font-bold">
+                      {seasonDisplayName(activeSeason.nombre)} te espera{activeOpening ? ` el ${fechaPunto(activeOpening.fecha)}` : ""}.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <p className="mt-5 max-w-[38ch] text-[17px] text-paper/70">
+                  {experienceSeason && aftermovieUrl ? `Así se vivió ${seasonDisplayName(experienceSeason.nombre)}.` : EXPERIENCE_FALLBACK}
+                </p>
+              )}
+              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+                {aftermovieFallback && <Link
+                  href="/proximas-fechas"
+                  className="label-mono inline-flex items-center gap-1.5 bg-accent-1 px-[22px] py-3.5 text-on-accent-1 motion-safe:transition-transform motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1 hover:bg-paper hover:text-ink"
+                >
+                  Ver fechas
+                </Link>}
+                <Link
+                  href="/experience"
+                  className={aftermovieFallback
+                    ? "label-mono inline-flex min-h-11 items-center underline underline-offset-4"
+                    : "label-mono inline-flex items-center gap-1.5 bg-accent-1 px-[22px] py-3.5 text-on-accent-1 motion-safe:transition-transform motion-safe:hover:-translate-y-1 motion-safe:hover:-rotate-1 hover:bg-paper hover:text-ink"}
+                >
+                  Ver Experience
+                </Link>
+              </div>
             </HomeReveal>
             {/* AFTERMOVIE — vertical 9:16. Ancho completo de la columna en
                 mobile; en desktop se acota por ALTO (no por ancho) para que
                 el 9:16 no estire la banda entera. */}
             {experienceSeason && aftermovieUrl && experienceColors ? (
-              <VideoPlayer
-                url={aftermovieUrl}
-                titulo={experienceSeason.nombre}
-                kicker="Aftermovie"
-                forma={experienceSeason.forma}
-                accent={experienceColors[0]}
-                posterSrc={getAftermoviePoster(experienceSeason)}
-                className="mx-auto w-full md:-mt-[62px] md:max-w-[calc(min(92svh,980px)*9/16)]"
-              />
+              <div className="mx-auto w-full md:-mt-[62px] md:max-w-[calc(min(92svh,980px)*9/16)]">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <ShapeSticker forma={experienceSeason.forma} color={experienceColors[0]} size={30} rotate={-8} />
+                  <span className="label-mono inline-block bg-paper px-2.5 py-1.5 text-ink" style={{ transform: "rotate(-1.2deg)" }}>
+                    Aftermovie · {experienceSeason.nombre.toUpperCase()}
+                  </span>
+                </div>
+                <VideoPlayer
+                  url={aftermovieUrl}
+                  titulo={experienceSeason.nombre}
+                  kicker="Aftermovie"
+                  forma={experienceSeason.forma}
+                  accent={experienceColors[0]}
+                  posterSrc={getAftermoviePoster(experienceSeason)}
+                  className="w-full"
+                />
+              </div>
             ) : (
               <div className="relative mx-auto flex aspect-[9/16] w-full flex-col items-center justify-center gap-4 overflow-hidden border border-paper/15 bg-ink md:-mt-[62px] md:max-w-[calc(min(92svh,980px)*9/16)]">
                 {/* Misma trama que el poster del player: el hueco lee como

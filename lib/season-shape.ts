@@ -14,8 +14,9 @@ export function isDoubleLine(forma: Forma): boolean {
   return DOUBLE_LINE.includes(forma);
 }
 
-/** ECLIPSE: disco de tinta sobre disco de acento. Donde la forma va rellena
- * se dibuja en dos tonos (ver EclipseFill); como línea, sus dos contornos. */
+/** ECLIPSE: óvalo de tinta con halo ámbar (medidas del flyer, ECLIPSE en
+ * components/shapePaths.ts). Donde la forma va rellena se dibuja en dos tonos
+ * (ver EclipseFill); como línea, el contorno del óvalo. */
 export function isEclipse(forma: Forma): boolean {
   return forma === "eclipse";
 }

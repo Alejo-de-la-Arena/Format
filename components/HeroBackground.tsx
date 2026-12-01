@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Forma } from "@/lib/types";
-import { isDoubleLine, normalizeForma } from "@/lib/season-shape";
-import { getShapePath } from "@/components/shapePaths";
+import { isDoubleLine, isEclipse, normalizeForma } from "@/lib/season-shape";
+import { ECLIPSE, ECLIPSE_72, getShapePath } from "@/components/shapePaths";
 import { heroMark } from "@/lib/intro-marks";
 
 /** Fijo — mismo valor que --color-paper en app/globals.css. */
@@ -61,8 +61,10 @@ const FRAGMENT = /* glsl */ `
   const bool DOUBLE_LINE = SHAPE == 6 || SHAPE == 7;
   const bool DIAMOND = SHAPE == 7;
   const vec3 INK = vec3(17.0 / 255.0);
-  // Luna de tinta del eclipse en la celda actual (0–1); la escribe shapeMaskAt.
+  // Óvalo de tinta del eclipse en la celda actual (0–1) y desvanecido del halo;
+  // los escribe shapeMaskAt.
   float gMoon = 0.0;
+  float gHaloFade = 1.0;
 
   // Jungle keeps six upright diamond treatments, visible from the first frame.
   // Other Seasons retain their eight original print treatments.
@@ -180,25 +182,42 @@ const FRAGMENT = /* glsl */ `
     return min(abs(d) - halfWidth, abs(d + offset) - halfWidth);
   }
 
-  // ECLIPSE (components/Eclipse.tsx, viewBox 72): sol r 28 y luna r 24 corrida
-  // (+2, +2) arriba a la derecha. La silueta de acento es la corona: el sol sin
-  // la luna, fina arriba a la derecha y ancha abajo a la izquierda.
-  vec2 eclipseMoonCenter(float sun) { return vec2(1.0) * sun * (2.0 / 28.0); }
-  float eclipseMoonRadius(float sun) { return sun * (24.0 / 28.0); }
+  // ECLIPSE (constantes ECLIPSE de components/shapePaths.ts, medidas del flyer):
+  // óvalo de tinta con un halo ámbar alrededor, corrido hacia abajo a la derecha.
+  // La silueta de acento es el halo (banda entre el óvalo y su halo); el óvalo
+  // se pinta en tinta aparte (gMoon). En coordenadas del shader +y es arriba.
+  const float E_RATIO = ${ECLIPSE.ratio.toFixed(4)};
+  const float E_ROT = ${(ECLIPSE.rotation * Math.PI / 180).toFixed(5)};
+  const float E_HALO = ${ECLIPSE.halo.toFixed(4)};
+  const vec2 E_HALO_OFFSET = vec2(${ECLIPSE.haloOffset[0].toFixed(4)}, ${(-ECLIPSE.haloOffset[1]).toFixed(4)});
+  float eclipseMinor(float r) { return r * .52; }
+  // Distancia aproximada a una elipse rotada (alcanza para el halftone).
+  float sdOval(vec2 p, vec2 semi) {
+    vec2 q = mat2(cos(E_ROT), sin(E_ROT), -sin(E_ROT), cos(E_ROT)) * p;
+    return (length(q / semi) - 1.0) * min(semi.x, semi.y);
+  }
+  float sdEclipseOval(vec2 p, float r) {
+    float b = eclipseMinor(r);
+    return sdOval(p, vec2(b * E_RATIO, b));
+  }
+  float sdEclipseHaloOuter(vec2 p, float r) {
+    float b = eclipseMinor(r);
+    float h = b * E_HALO;
+    return sdOval(p - E_HALO_OFFSET * b, vec2(b * E_RATIO + h, b + h));
+  }
   float sdEclipse(vec2 p, float r) {
-    float sun = r * .8;
-    return max(sdCircle(p, sun), -sdCircle(p - eclipseMoonCenter(sun), eclipseMoonRadius(sun)));
+    return max(sdEclipseHaloOuter(p, r), -sdEclipseOval(p, r));
   }
-
-  // Tránsito: posición de la luna en el modo 8 (cruza en diagonal, de abajo a la
-  // izquierda hacia arriba a la derecha) y cuánto tapa el sol (1 en la totalidad).
-  vec2 transitMoon(float sun) {
-    float local = smoothstep(.04, .96, fract(uTime / 2.8));
-    return vec2(1.0, .55) * mix(-2.4, 2.4, local) * sun;
+  // Halo que se desvanece hacia afuera: 1 pegado al óvalo, 0 en el borde exterior
+  // (más ancho, y por lo tanto más intenso, abajo a la derecha).
+  float eclipseHaloFade(vec2 p, float r) {
+    float h = eclipseMinor(r) * E_HALO;
+    return clamp(.25 - sdEclipseHaloOuter(p, r) / (h * .8), 0.0, 1.0);
   }
+  // Tránsito (modo 8): el halo se apaga y se vuelve a encender alrededor del óvalo.
   float transitCover() {
-    float x = mix(-2.4, 2.4, smoothstep(.04, .96, fract(uTime / 2.8)));
-    return exp(-x * x / .18);
+    float s = sin(3.14159265 * smoothstep(.06, .94, fract(uTime / 2.8)));
+    return s * s;
   }
 
   float sdShape(vec2 p, float shapeId, float r) {
@@ -300,9 +319,8 @@ const FRAGMENT = /* glsl */ `
     }
   #if SHAPE == 8
     else {
-      // Tránsito: la luna recorre el disco y deja sólo el borde en la totalidad.
-      float sun = r * .8;
-      d = max(sdCircle(p, sun), -sdCircle(p - transitMoon(sun), eclipseMoonRadius(sun) * 1.1));
+      // Tránsito: la misma silueta; el apagado del halo se aplica en main().
+      d = sdShape(p, shapeId, r);
     }
   #endif
     return d;
@@ -333,14 +351,15 @@ const FRAGMENT = /* glsl */ `
     vec3 mode = modeAt();
     float d = mix(sdVariant(p, noiseP, uShape, mode.x, 1.18), sdVariant(p, noiseP, uShape, mode.y, 1.18), mode.z);
   #if SHAPE == 8
-    // Luna de tinta: en el tratamiento lleno (0, con la misma rotación) y en el tránsito (8).
-    float sun = 1.18 * .8;
+    // Óvalo de tinta y halo desvanecido: en el tratamiento lleno (0, con su
+    // misma rotación) y en el tránsito (8). Los demás tratamientos son contornos.
     vec2 q = printPoint(p, noiseP, sin(uTime * .4) * .12, uShape);
-    float full = 1.0 - smoothstep(-.028, .028, sdCircle(q - eclipseMoonCenter(sun), eclipseMoonRadius(sun)));
-    float transit = 1.0 - smoothstep(-.028, .028, sdCircle(p - transitMoon(sun), eclipseMoonRadius(sun) * 1.1));
-    float moonX = mode.x < .5 ? full : mode.x > 7.5 ? transit : 0.0;
-    float moonY = mode.y < .5 ? full : mode.y > 7.5 ? transit : 0.0;
-    gMoon = mix(moonX, moonY, mode.z);
+    float fullOval = 1.0 - smoothstep(-.028, .028, sdEclipseOval(q, 1.18));
+    float transitOval = 1.0 - smoothstep(-.028, .028, sdEclipseOval(p, 1.18));
+    float wX = mode.x < .5 || mode.x > 7.5 ? 1.0 - mode.z : 0.0;
+    float wY = mode.y < .5 || mode.y > 7.5 ? mode.z : 0.0;
+    gMoon = (mode.x < .5 ? fullOval : transitOval) * wX + (mode.y < .5 ? fullOval : transitOval) * wY;
+    gHaloFade = mix(1.0, mix(eclipseHaloFade(q, 1.18), eclipseHaloFade(p, 1.18), mode.x > 7.5 ? 1.0 : 0.0), clamp(wX + wY, 0.0, 1.0));
   #endif
     return 1.0 - smoothstep(-.028, .028, d);
   }
@@ -362,10 +381,10 @@ const FRAGMENT = /* glsl */ `
     float grain = fract(sin(dot(floor(uv * density), vec2(12.9898,78.233))) * 43758.5453);
     float amt = clamp((DIAMOND ? 0.0 : .045 + grain * .055) + mask * .89, 0.0, 1.0);
   #if SHAPE == 8
-    // Tránsito: el halftone se apaga en la totalidad y se vuelve a encender.
+    // Halo que se desvanece hacia afuera; en el tránsito se apaga y se vuelve a encender.
     vec3 modeNow = modeAt();
     float transitWeight = (modeNow.x > 7.5 ? 1.0 - modeNow.z : 0.0) + (modeNow.y > 7.5 ? modeNow.z : 0.0);
-    amt *= 1.0 - .85 * transitCover() * transitWeight;
+    amt = clamp(.045 + grain * .055 + mask * .89 * gHaloFade * (1.0 - .9 * transitCover() * transitWeight), 0.0, 1.0);
   #endif
 
     vec2 grid = fract(uv * density) - 0.5;
@@ -380,7 +399,7 @@ const FRAGMENT = /* glsl */ `
 
     vec3 color = mix(uPaper, uAccent, dot);
   #if SHAPE == 8
-    // Media densidad: se lee como disco oscuro sin restarle contraste al wordmark negro.
+    // Media densidad: se lee como óvalo oscuro sin restarle contraste al wordmark negro.
     float moonR = mix(minR, maxR, gMoon * .45);
     float moonDot = 1.0 - smoothstep(moonR - aa, moonR + aa, cellDist);
     color = mix(color, INK, moonDot * step(.02, gMoon));
@@ -427,24 +446,37 @@ function afterIntroAndIdle(paused: { current: boolean }, disposed: () => boolean
  * Trama halftone estática de la forma, mientras compila el shader (o si no
  * llega nunca). Mismo color, opacidad y escala aproximada que el primer frame.
  */
+const maskOf = (svgBody: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'>${svgBody}</svg>`)}")`;
+const dotsOf = (color: string, fill = 92) => `radial-gradient(circle closest-side, ${color} ${fill}%, transparent 100%)`;
+const CELL = "clamp(3px, .42vw + 1.4px, 6px) clamp(3px, .42vw + 1.4px, 6px)";
+
 function StaticHalftone({ forma, accent, hidden }: { forma: Forma; accent: string; hidden: boolean }) {
   const double = isDoubleLine(forma);
-  const mask = `url("data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72'><path d='${getShapePath(forma)}' fill='white'/></svg>`,
-  )}")`;
+  const eclipse = isEclipse(forma);
+  const layer = (mask: string, style: CSSProperties) => ({
+    position: "absolute" as const, inset: 0, maskImage: mask, WebkitMaskImage: mask,
+    maskSize: "100% 100%", WebkitMaskSize: "100% 100%", ...style,
+  });
+  const { cx, cy, rx, ry, rotation, halo } = ECLIPSE_72;
+  const ellipse = (e: { cx: number; cy: number; rx: number; ry: number }) =>
+    `<ellipse cx='${e.cx}' cy='${e.cy}' rx='${e.rx}' ry='${e.ry}' transform='rotate(${rotation} ${e.cx} ${e.cy})' fill='white'/>`;
   return (
     <div aria-hidden data-hero-static
       className={`pointer-events-none absolute inset-0 transition-opacity duration-300 motion-reduce:transition-none ${hidden ? "opacity-0" : "opacity-60"}`}
       style={{ containerType: "size" }}>
       <div className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2" style={{
         top: double ? "50%" : "52%",
-        width: `calc(min(100cqw, 100cqh) * ${double ? .76 : 1.4})`,
+        width: `calc(min(100cqw, 100cqh) * ${double ? .76 : eclipse ? 1.05 : 1.4})`,
         aspectRatio: "1",
-        backgroundImage: `radial-gradient(circle closest-side, ${accent} 92%, transparent 100%)`,
-        backgroundSize: "clamp(3px, .42vw + 1.4px, 6px) clamp(3px, .42vw + 1.4px, 6px)",
-        maskImage: mask, WebkitMaskImage: mask,
-        maskSize: "100% 100%", WebkitMaskSize: "100% 100%",
-      }} />
+      }}>
+        {eclipse ? <>
+          {/* Halo ámbar, el papel tapa su centro y encima el óvalo de tinta a media densidad (como el shader). */}
+          <div style={layer(maskOf(ellipse(halo)), { backgroundImage: dotsOf(accent), backgroundSize: CELL })} />
+          <div className="bg-paper" style={layer(maskOf(ellipse({ cx, cy, rx, ry })), {})} />
+          <div style={layer(maskOf(ellipse({ cx, cy, rx, ry })), { backgroundImage: dotsOf("var(--color-ink)", 55), backgroundSize: CELL })} />
+        </> : <div style={layer(maskOf(`<path d='${getShapePath(forma)}' fill='white'/>`), { backgroundImage: dotsOf(accent), backgroundSize: CELL })} />}
+      </div>
     </div>
   );
 }
