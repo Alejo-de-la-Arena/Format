@@ -26,6 +26,7 @@ const SHAPE_INDEX: Record<Forma, number> = {
   cross: 5,
   "double-circle": 6,
   "double-diamond": 7,
+  eclipse: 8,
 };
 
 function hexToVec3(hex: string): [number, number, number] {
@@ -55,11 +56,24 @@ const FRAGMENT = /* glsl */ `
   // constante el compilador descarta las demás ramas. Con un uniform, ANGLE
   // D3D11 (Chrome en Windows) tardaba 10–21s en compilar el programa completo.
   const float uShape = float(SHAPE);
+  // Familias de forma. Antes se comparaba uShape por rango (> 5.5 doble línea,
+  // > 6.5 rombo); con Eclipse (8) eso dejó de valer.
+  const bool DOUBLE_LINE = SHAPE == 6 || SHAPE == 7;
+  const bool DIAMOND = SHAPE == 7;
+  const vec3 INK = vec3(17.0 / 255.0);
+  // Luna de tinta del eclipse en la celda actual (0–1); la escribe shapeMaskAt.
+  float gMoon = 0.0;
 
   // Jungle keeps six upright diamond treatments, visible from the first frame.
   // Other Seasons retain their eight original print treatments.
   vec3 modeAt() {
-    if (uShape > 6.5) {
+  #if SHAPE == 8
+    // Los ocho tratamientos de siempre más el tránsito (8): la luna cruza el sol.
+    float phaseE = uTime / 2.8;
+    float idE = mod(floor(phaseE), 9.0);
+    return vec3(idE, mod(idE + 1.0, 9.0), smoothstep(.56, 1.0, fract(phaseE)));
+  #endif
+    if (DIAMOND) {
       float phase = uTime / 2.4;
       float id = mod(floor(phase), 6.0);
       return vec3(id, mod(id + 1.0, 6.0), smoothstep(.78, 1.0, fract(phase)));
@@ -166,6 +180,27 @@ const FRAGMENT = /* glsl */ `
     return min(abs(d) - halfWidth, abs(d + offset) - halfWidth);
   }
 
+  // ECLIPSE (components/Eclipse.tsx, viewBox 72): sol r 28 y luna r 24 corrida
+  // (+2, +2) arriba a la derecha. La silueta de acento es la corona: el sol sin
+  // la luna, fina arriba a la derecha y ancha abajo a la izquierda.
+  vec2 eclipseMoonCenter(float sun) { return vec2(1.0) * sun * (2.0 / 28.0); }
+  float eclipseMoonRadius(float sun) { return sun * (24.0 / 28.0); }
+  float sdEclipse(vec2 p, float r) {
+    float sun = r * .8;
+    return max(sdCircle(p, sun), -sdCircle(p - eclipseMoonCenter(sun), eclipseMoonRadius(sun)));
+  }
+
+  // Tránsito: posición de la luna en el modo 8 (cruza en diagonal, de abajo a la
+  // izquierda hacia arriba a la derecha) y cuánto tapa el sol (1 en la totalidad).
+  vec2 transitMoon(float sun) {
+    float local = smoothstep(.04, .96, fract(uTime / 2.8));
+    return vec2(1.0, .55) * mix(-2.4, 2.4, local) * sun;
+  }
+  float transitCover() {
+    float x = mix(-2.4, 2.4, smoothstep(.04, .96, fract(uTime / 2.8)));
+    return exp(-x * x / .18);
+  }
+
   float sdShape(vec2 p, float shapeId, float r) {
   #if SHAPE == 0
     return sdBox(p, vec2(r * 0.82));
@@ -179,6 +214,8 @@ const FRAGMENT = /* glsl */ `
     return sdInfinity(p, r * 1.05);
   #elif SHAPE == 5
     return sdCross(p, r * 0.8);
+  #elif SHAPE == 8
+    return sdEclipse(p, r);
   #else
     float halfWidth = uCellPx * ${RING_STROKE_CELLS} * .5 / pulseFrameScale();
     float gap = uCellPx * ${RING_GAP_CELLS} / pulseFrameScale();
@@ -229,7 +266,7 @@ const FRAGMENT = /* glsl */ `
   // Circular SDFs ignore rotation: rotate the field's sampling frame instead.
   // Subtract the original field before replacing it, never adding a second warp.
   vec2 printPoint(vec2 p, vec2 noiseP, float angle, float shapeId) {
-    if (shapeId < 5.5 || shapeId > 6.5) return rotatePoint(p, angle);
+    if (SHAPE != 6) return rotatePoint(p, angle);
     return p - flowAt(noiseP) + rotatePoint(flowAt(rotatePoint(noiseP, angle)), -angle);
   }
 
@@ -257,10 +294,17 @@ const FRAGMENT = /* glsl */ `
     else if (variantId < 6.5) d = min(
       abs(sdShape(printPoint(p, noiseP, -.25, shapeId), shapeId, r)) - .04,
       abs(sdShape(printPoint(p, noiseP, .35, shapeId), shapeId, r * .68)) - .04);
-    else {
+    else if (variantId < 7.5) {
       vec2 tiled = mod(p + .27, .54) - .27;
       d = max(sdShape(tiled, shapeId, .23), sdShape(p, shapeId, r * 1.05));
     }
+  #if SHAPE == 8
+    else {
+      // Tránsito: la luna recorre el disco y deja sólo el borde en la totalidad.
+      float sun = r * .8;
+      d = max(sdCircle(p, sun), -sdCircle(p - transitMoon(sun), eclipseMoonRadius(sun) * 1.1));
+    }
+  #endif
     return d;
   #endif
   }
@@ -270,7 +314,7 @@ const FRAGMENT = /* glsl */ `
     float halfWidth = uCellPx * ${RING_STROKE_CELLS} * .5;
     float gap = uCellPx * ${RING_GAP_CELLS};
     float inner = max(halfWidth + uCellPx, radius - 2.0 * halfWidth - gap);
-    if (uShape > 6.5) return sdDoubleDiamond(p, radius, halfWidth, gap);
+    if (DIAMOND) return sdDoubleDiamond(p, radius, halfWidth, gap);
     return min(sdRing(p, radius, halfWidth), sdRing(p, inner, halfWidth));
   }
   // Máscara de forma [0,1] en un punto uv dado, con warp + envolvente ya aplicados.
@@ -279,15 +323,25 @@ const FRAGMENT = /* glsl */ `
       ? vec2(uResolution.x / uResolution.y, 1.0)
       : vec2(1.0, uResolution.y / uResolution.x);
     vec2 center = vec2(.5, .52);
-    vec2 p = uShape > 5.5
+    vec2 p = DOUBLE_LINE
       ? (uv - .5) * uResolution / pulseFrameScale()
       : (uv - center) * 2.0 * aspect;
-    p -= vec2(sin(uTime * .25), cos(uTime * .31)) * (uShape > 6.5 ? .025 : .09);
+    p -= vec2(sin(uTime * .25), cos(uTime * .31)) * (DIAMOND ? .025 : .09);
     vec2 noiseP = p;
-    p += flowAt(noiseP) * (uShape > 6.5 ? .22 : 1.0);
+    p += flowAt(noiseP) * (DIAMOND ? .22 : 1.0);
     p += uPointer * .045;
     vec3 mode = modeAt();
     float d = mix(sdVariant(p, noiseP, uShape, mode.x, 1.18), sdVariant(p, noiseP, uShape, mode.y, 1.18), mode.z);
+  #if SHAPE == 8
+    // Luna de tinta: en el tratamiento lleno (0, con la misma rotación) y en el tránsito (8).
+    float sun = 1.18 * .8;
+    vec2 q = printPoint(p, noiseP, sin(uTime * .4) * .12, uShape);
+    float full = 1.0 - smoothstep(-.028, .028, sdCircle(q - eclipseMoonCenter(sun), eclipseMoonRadius(sun)));
+    float transit = 1.0 - smoothstep(-.028, .028, sdCircle(p - transitMoon(sun), eclipseMoonRadius(sun) * 1.1));
+    float moonX = mode.x < .5 ? full : mode.x > 7.5 ? transit : 0.0;
+    float moonY = mode.y < .5 ? full : mode.y > 7.5 ? transit : 0.0;
+    gMoon = mix(moonX, moonY, mode.z);
+  #endif
     return 1.0 - smoothstep(-.028, .028, d);
   }
 
@@ -297,16 +351,22 @@ const FRAGMENT = /* glsl */ `
     // Fixed registration grid: no breathing density / crawling while scrolling.
     float phase = uTime / 2.8;
     float aspectRatio = uResolution.x / uResolution.y;
-    vec2 density = uShape > 5.5 ? uResolution / uCellPx : vec2(48.0 * aspectRatio, 48.0);
+    vec2 density = DOUBLE_LINE ? uResolution / uCellPx : vec2(48.0 * aspectRatio, 48.0);
     vec2 cellUv = (floor(uv * density) + 0.5) / density;
     float mask = shapeMaskAt(cellUv, phase);
-    if (uShape > 5.5 && uTime == 0.0) {
+    if (DOUBLE_LINE && uTime == 0.0) {
       vec2 p = (cellUv - .5) * uResolution;
       float radius = min(uResolution.x, uResolution.y) * ${PULSE_RADIUS};
       mask = 1.0 - smoothstep(-uCellPx * .15, uCellPx * .15, pulsePair(p, radius));
     }
     float grain = fract(sin(dot(floor(uv * density), vec2(12.9898,78.233))) * 43758.5453);
-    float amt = clamp((uShape > 6.5 ? 0.0 : .045 + grain * .055) + mask * .89, 0.0, 1.0);
+    float amt = clamp((DIAMOND ? 0.0 : .045 + grain * .055) + mask * .89, 0.0, 1.0);
+  #if SHAPE == 8
+    // Tránsito: el halftone se apaga en la totalidad y se vuelve a encender.
+    vec3 modeNow = modeAt();
+    float transitWeight = (modeNow.x > 7.5 ? 1.0 - modeNow.z : 0.0) + (modeNow.y > 7.5 ? modeNow.z : 0.0);
+    amt *= 1.0 - .85 * transitCover() * transitWeight;
+  #endif
 
     vec2 grid = fract(uv * density) - 0.5;
     float cellDist = mix(length(grid), max(abs(grid.x),abs(grid.y)), .5 + .5 * sin(uTime * .7));
@@ -316,9 +376,15 @@ const FRAGMENT = /* glsl */ `
     float dotR = mix(minR, maxR, amt);
     float aa = 0.035;
     float dot = 1.0 - smoothstep(dotR - aa, dotR + aa, cellDist);
-    if (uShape > 6.5) dot *= mask;
+    if (DIAMOND) dot *= mask;
 
     vec3 color = mix(uPaper, uAccent, dot);
+  #if SHAPE == 8
+    // Media densidad: se lee como disco oscuro sin restarle contraste al wordmark negro.
+    float moonR = mix(minR, maxR, gMoon * .45);
+    float moonDot = 1.0 - smoothstep(moonR - aa, moonR + aa, cellDist);
+    color = mix(color, INK, moonDot * step(.02, gMoon));
+  #endif
     gl_FragColor = vec4(color, 1.0);
   }
 `;

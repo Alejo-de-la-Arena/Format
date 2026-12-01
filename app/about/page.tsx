@@ -3,6 +3,8 @@ import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
 import TapeBlock from "@/components/TapeBlock";
 import { getShapePath } from "@/components/shapePaths";
+import { EclipseFill } from "@/components/Eclipse";
+import { isEclipse } from "@/lib/season-shape";
 import { getSeasons, getActiveSeason } from "@/lib/data/seasons";
 import { getFechasEspeciales } from "@/lib/data/fechas";
 import { seasonAccentVars } from "@/lib/theme";
@@ -60,7 +62,9 @@ function PrintedForm({ season, className = "" }: { season: Season; className?: s
     <svg aria-hidden="true" focusable="false" viewBox="0 0 100 100" className={className}>
       <g transform="translate(14 14)">
         <path d={path} fill="none" stroke="currentColor" strokeWidth="0.35" transform="rotate(12 36 36)" />
-        <path d={path} fill="currentColor" transform="rotate(-7 36 36)" />
+        {isEclipse(season.forma)
+          ? <EclipseFill color="currentColor" transform="rotate(-7 36 36)" />
+          : <path d={path} fill="currentColor" transform="rotate(-7 36 36)" />}
         <path d={path} fill="none" stroke="var(--color-paper)" strokeWidth="0.45" transform="translate(-3 -3) rotate(-7 36 36)" />
       </g>
     </svg>

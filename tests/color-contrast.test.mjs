@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../lib/color-contrast.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } });
-const { PAPER, INK, contrastRatio, readableOn, readableTextOn, paperGlow } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { PAPER, INK, MIN_GRAPHIC_CONTRAST, contrastRatio, readableOn, readableTextOn, paperGlow } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 
 test("contraste WCAG: extremos y simetría", () => {
   assert.equal(contrastRatio("#000000", "#FFFFFF").toFixed(0), "21");
@@ -45,4 +45,17 @@ test("glow sobre papel: si el rol 3 no contrasta, se tiñe hacia el principal y 
   const dark = paperGlow("#0A3D1F", "#0F8A34");
   assert.equal(dark.color, "#0A3D1F");
   assert.equal(dark.pct(55), 55);
+});
+
+test("Eclipse: el ámbar del rol 3 nunca queda como texto o línea sobre papel", () => {
+  // #F5B324 da 1.18:1 sobre papel: la regla genérica lo resuelve sin cambios.
+  assert.ok(contrastRatio("#F5B324", PAPER) < MIN_GRAPHIC_CONTRAST);
+  assert.equal(readableOn(PAPER, "#F5B324", "#A65A08"), "#A65A08");
+  assert.ok(contrastRatio("#A65A08", PAPER) >= MIN_GRAPHIC_CONTRAST);
+  // Sobre tinta (totalidad, secciones ink) se mantiene.
+  assert.equal(readableOn(INK, "#F5B324", "#A65A08"), "#F5B324");
+  // El glow sobre papel se tiñe hacia el principal.
+  assert.equal(paperGlow("#F5B324", "#A65A08").color, "color-mix(in srgb, #F5B324 35%, #A65A08)");
+  // Texto sobre el principal ámbar: tinta.
+  assert.equal(readableTextOn("#A65A08"), INK);
 });

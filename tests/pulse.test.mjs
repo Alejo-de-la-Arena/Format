@@ -17,9 +17,11 @@ async function moduleUrl(file) {
 
 const { PULSE, PULSE_FECHAS } = await import(await moduleUrl("lib/season-pulse.ts"));
 const { JUNGLE, JUNGLE_FECHAS } = await import(await moduleUrl("lib/season-jungle.ts"));
+const { ECLIPSE_SEASON, ECLIPSE_FECHAS } = await import(await moduleUrl("lib/season-eclipse.ts"));
 const { getDevSeasonOverride, getDevPreview } = await import(await moduleUrl("lib/season-previews.ts"));
-const { normalizeForma } = await import(await moduleUrl("lib/season-shape.ts"));
-const { SHAPE_PATHS, getShapePath } = await import(await moduleUrl("components/shapePaths.ts"));
+const { normalizeForma, isForma, isEclipse, isDoubleLine, shapeIntroVariant } = await import(await moduleUrl("lib/season-shape.ts"));
+const { SHAPE_PATHS, getShapePath, ECLIPSE } = await import(await moduleUrl("components/shapePaths.ts"));
+const { SEASON_SEQUENCE, getNextSeason } = await import(await moduleUrl("lib/season-sequence.ts"));
 const { getIntroSeasons } = await import(await moduleUrl("lib/season-intro.ts"));
 
 test("Pulse becomes active in the October gap without changing Ascent's identity", () => {
@@ -56,6 +58,9 @@ test("the Pulse override supports local production builds but never Vercel produ
     process.env.NEXT_PUBLIC_SEASON_OVERRIDE = "jungle";
     assert.equal(getDevSeasonOverride(), JUNGLE);
     assert.equal(getDevPreview().fechas, JUNGLE_FECHAS);
+    process.env.NEXT_PUBLIC_SEASON_OVERRIDE = "eclipse";
+    assert.equal(getDevSeasonOverride(), ECLIPSE_SEASON);
+    assert.equal(getDevPreview().fechas, ECLIPSE_FECHAS);
     process.env.VERCEL_ENV = "production";
     assert.equal(getDevSeasonOverride(), null);
     assert.equal(getDevPreview(), null);
@@ -88,4 +93,32 @@ test("Jungle: double-diamond shape and November Fridays with the opening on 06.1
   // Entre Pulse y Jungle, la activa es la próxima: Jungle.
   assert.equal(getIntroSeasons([PULSE, JUNGLE], "2026-11-02").current, JUNGLE);
   assert.equal(getIntroSeasons([PULSE, JUNGLE], "2026-11-02").previous, PULSE);
+});
+
+test("Eclipse: two-disc shape, December Fridays with the opening on 04.12", () => {
+  assert.equal(normalizeForma("eclipse"), "eclipse");
+  assert.equal(isForma("eclipse"), true);
+  assert.equal(isEclipse("eclipse"), true);
+  assert.equal(isDoubleLine("eclipse"), false);
+  assert.equal(getShapePath("eclipse", "one"), SHAPE_PATHS.eclipse);
+  // La luna queda adentro del sol y la corona es más ancha abajo a la izquierda.
+  const { sun, moon } = ECLIPSE;
+  const offset = Math.hypot(moon.cx - sun.cx, moon.cy - sun.cy);
+  assert.ok(offset + moon.r < sun.r);
+  assert.ok(moon.cx > sun.cx && moon.cy < sun.cy);
+  assert.equal(ECLIPSE_SEASON.forma, "eclipse");
+  assert.equal(ECLIPSE_SEASON.intro.motion, "eclipse");
+  assert.equal(ECLIPSE_SEASON.intro.text, "BEFORE THE LIGHT RETURNS.");
+  assert.equal(ECLIPSE_SEASON.aftermovieUrl, undefined);
+  assert.deepEqual(ECLIPSE_SEASON.colores, ["#A65A08", "#7A3A06", "#F5B324", "#FDE3B0", "#FFFFFF"]);
+  assert.deepEqual(ECLIPSE_FECHAS.map((f) => [f.fecha, f.especial]), [
+    ["2026-12-04", true], ["2026-12-11", false], ["2026-12-18", false],
+  ]);
+  // Entre Jungle y Eclipse, la activa es la próxima: Eclipse; Jungle queda como anterior.
+  assert.equal(getIntroSeasons([JUNGLE, ECLIPSE_SEASON], "2026-11-30").current, ECLIPSE_SEASON);
+  assert.equal(getIntroSeasons([JUNGLE, ECLIPSE_SEASON], "2026-11-30").previous, JUNGLE);
+  assert.equal(shapeIntroVariant({ forma: "eclipse", motion: "eclipse" }), "eclipse");
+  // Catálogo de "Qué es FORMAT": Eclipse es la 005 y la última, sin adelanto de la siguiente.
+  assert.equal(SEASON_SEQUENCE.at(-1).forma, "eclipse");
+  assert.deepEqual(getNextSeason({ numero: "005" }), { siguiente: null, restantes: 0 });
 });

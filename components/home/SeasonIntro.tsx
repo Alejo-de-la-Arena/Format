@@ -8,6 +8,7 @@ import { introMark } from "@/lib/intro-marks";
 import type { Forma } from "@/lib/types";
 import styles from "./home-motion.module.css";
 import ShapeIntro from "./ShapeIntro";
+import EclipseIntro from "./EclipseIntro";
 
 export interface IntroIdentity {
   slug: string; fechaInicio: string; numero: string; nombre: string;
@@ -45,6 +46,7 @@ export default function SeasonIntro(props: {
   pathname: string;
 }) {
   const variant = shapeIntroVariant(props.current);
+  if (variant === "eclipse") return <EclipseIntro {...props} />;
   return variant ? <ShapeIntro {...props} variant={variant} /> : <LegacySeasonIntro {...props} />;
 }
 

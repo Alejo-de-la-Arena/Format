@@ -26,6 +26,21 @@ export function roundedDiamondPath(cx: number, cy: number, h: number, cut: numbe
 export const DOUBLE_DIAMOND_INNER = 0.88;
 
 /**
+ * ECLIPSE (viewBox 0 0 72 72): sol de acento y luna de tinta corrida arriba a
+ * la derecha, así la luz que queda es una corona fina arriba a la derecha y
+ * ancha abajo a la izquierda (≈1.2 vs ≈6.8 unidades).
+ */
+export const ECLIPSE = {
+  sun: { cx: 36, cy: 36, r: 28 },
+  moon: { cx: 38, cy: 34, r: 24 },
+} as const;
+
+function circlePath({ cx, cy, r }: { cx: number; cy: number; r: number }, reverse = false): string {
+  const sweep = reverse ? 0 : 1;
+  return `M${cx} ${cy - r} A${r} ${r} 0 1 ${sweep} ${cx} ${cy + r} A${r} ${r} 0 1 ${sweep} ${cx} ${cy - r} Z`;
+}
+
+/**
  * Geometría cruda (sin jitter) de cada forma de Season, viewBox 0 0 72 72.
  * Fuente única compartida por Glyph (stroke, línea fina) y como base de
  * getShapePath. Se mantiene exportada para no romper consumidores directos.
@@ -42,6 +57,9 @@ export const SHAPE_PATHS: Record<Forma, string> = {
   // perpendicular, igual que los anillos de Pulse.
   "double-diamond": [32.7, 32.7 * DOUBLE_DIAMOND_INNER].flatMap((h) => [h + 1.53, h - 1.53])
     .map((h, i) => roundedDiamondPath(36, 36, h, h * 0.12, i % 2 === 1)).join(" "),
+  // Silueta de un solo tono: la corona (sol menos luna, giro opuesto = hueco).
+  // Como línea son los dos contornos.
+  eclipse: `${circlePath(ECLIPSE.sun)} ${circlePath(ECLIPSE.moon, true)}`,
   circle: "M36 8 A28 28 0 1 1 35.99 8 Z",
   triangle: "M36 8 L64 62 L8 62 Z",
   square: "M10 10 H62 V62 H10 Z",
@@ -94,6 +112,9 @@ const CIRCLE = { cx: 36, cy: 36, r: 28, points: 14 };
 const JITTER_AMOUNT: Record<Forma, number> = {
   "double-circle": 0,
   "double-diamond": 0,
+  // Dos círculos con una corona de ~1 unidad en el lado fino: cualquier
+  // jitter haría asomar la luna por fuera del sol.
+  eclipse: 0,
   square: 2.4,
   triangle: 2,
   hexagon: 2,

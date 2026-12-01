@@ -1,0 +1,417 @@
+{
+  "version": 2,
+  "format": "lossless WebP / RGB 0,0,0 / alpha 0 or 255",
+  "layers": "base (solid silhouette, cream #E8DCC4) under shade (dark-area halftone, copper #7A3A06); same size, pixel-aligned",
+  "sizing": "longest edge",
+  "cellAt800": 6,
+  "shadeThreshold": 0.5,
+  "assets": [
+    {
+      "id": "curtain-left",
+      "sourceFile": "curtain-left.png",
+      "aspect": 0.305,
+      "variants": [
+        {
+          "size": 800,
+          "width": 244,
+          "height": 800,
+          "cell": 6,
+          "base": {
+            "file": "curtain-left-base-800.webp",
+            "bytes": 600
+          },
+          "shade": {
+            "file": "curtain-left-shade-800.webp",
+            "bytes": 2756
+          }
+        },
+        {
+          "size": 1600,
+          "width": 488,
+          "height": 1600,
+          "cell": 12,
+          "base": {
+            "file": "curtain-left-base-1600.webp",
+            "bytes": 1170
+          },
+          "shade": {
+            "file": "curtain-left-shade-1600.webp",
+            "bytes": 7414
+          }
+        }
+      ],
+      "label": "Caída izquierda",
+      "source": "chenavard",
+      "anchor": "top-left",
+      "cropReferenceWidth": 1000,
+      "cropPolygon": [
+        [
+          40,
+          270
+        ],
+        [
+          200,
+          270
+        ],
+        [
+          210,
+          300
+        ],
+        [
+          200,
+          360
+        ],
+        [
+          180,
+          420
+        ],
+        [
+          148,
+          463
+        ],
+        [
+          100,
+          493
+        ],
+        [
+          65,
+          509
+        ],
+        [
+          76,
+          536
+        ],
+        [
+          87,
+          551
+        ],
+        [
+          92,
+          580
+        ],
+        [
+          96,
+          635
+        ],
+        [
+          92,
+          700
+        ],
+        [
+          92,
+          760
+        ],
+        [
+          82,
+          815
+        ],
+        [
+          70,
+          848
+        ],
+        [
+          58,
+          825
+        ],
+        [
+          45,
+          760
+        ],
+        [
+          40,
+          680
+        ],
+        [
+          37,
+          600
+        ],
+        [
+          38,
+          550
+        ],
+        [
+          34,
+          515
+        ]
+      ]
+    },
+    {
+      "id": "curtain-right",
+      "sourceFile": "curtain-right.png",
+      "aspect": 0.3262,
+      "variants": [
+        {
+          "size": 800,
+          "width": 261,
+          "height": 800,
+          "cell": 6,
+          "base": {
+            "file": "curtain-right-base-800.webp",
+            "bytes": 540
+          },
+          "shade": {
+            "file": "curtain-right-shade-800.webp",
+            "bytes": 3282
+          }
+        },
+        {
+          "size": 1600,
+          "width": 522,
+          "height": 1600,
+          "cell": 12,
+          "base": {
+            "file": "curtain-right-base-1600.webp",
+            "bytes": 1062
+          },
+          "shade": {
+            "file": "curtain-right-shade-1600.webp",
+            "bytes": 9230
+          }
+        }
+      ],
+      "label": "Caída derecha",
+      "source": "chenavard",
+      "anchor": "top-right",
+      "cropReferenceWidth": 1000,
+      "cropPolygon": [
+        [
+          760,
+          275
+        ],
+        [
+          950,
+          275
+        ],
+        [
+          957,
+          800
+        ],
+        [
+          942,
+          873
+        ],
+        [
+          925,
+          880
+        ],
+        [
+          901,
+          850
+        ],
+        [
+          888,
+          760
+        ],
+        [
+          877,
+          670
+        ],
+        [
+          876,
+          600
+        ],
+        [
+          874,
+          575
+        ],
+        [
+          881,
+          558
+        ],
+        [
+          885,
+          546
+        ],
+        [
+          869,
+          544
+        ],
+        [
+          840,
+          520
+        ],
+        [
+          810,
+          465
+        ],
+        [
+          780,
+          400
+        ],
+        [
+          766,
+          340
+        ]
+      ]
+    },
+    {
+      "id": "valance-wide",
+      "sourceFile": "valance-wide.png",
+      "aspect": 6.2992,
+      "variants": [
+        {
+          "size": 800,
+          "width": 800,
+          "height": 127,
+          "cell": 6,
+          "base": {
+            "file": "valance-wide-base-800.webp",
+            "bytes": 566
+          },
+          "shade": {
+            "file": "valance-wide-shade-800.webp",
+            "bytes": 818
+          }
+        },
+        {
+          "size": 1600,
+          "width": 1600,
+          "height": 255,
+          "cell": 12,
+          "base": {
+            "file": "valance-wide-base-1600.webp",
+            "bytes": 1102
+          },
+          "shade": {
+            "file": "valance-wide-shade-1600.webp",
+            "bytes": 2016
+          }
+        }
+      ],
+      "label": "Cenefa superior",
+      "source": "ciceri",
+      "anchor": "top",
+      "cropReferenceWidth": 1000,
+      "cropPolygon": [
+        [
+          52,
+          74
+        ],
+        [
+          838,
+          78
+        ],
+        [
+          838,
+          195
+        ],
+        [
+          816,
+          186
+        ],
+        [
+          780,
+          175
+        ],
+        [
+          738,
+          160
+        ],
+        [
+          700,
+          144
+        ],
+        [
+          663,
+          128
+        ],
+        [
+          633,
+          113
+        ],
+        [
+          618,
+          93
+        ],
+        [
+          602,
+          110
+        ],
+        [
+          567,
+          120
+        ],
+        [
+          520,
+          126
+        ],
+        [
+          469,
+          130
+        ],
+        [
+          421,
+          129
+        ],
+        [
+          369,
+          124
+        ],
+        [
+          320,
+          115
+        ],
+        [
+          283,
+          104
+        ],
+        [
+          267,
+          93
+        ],
+        [
+          251,
+          111
+        ],
+        [
+          218,
+          126
+        ],
+        [
+          180,
+          141
+        ],
+        [
+          140,
+          158
+        ],
+        [
+          99,
+          178
+        ],
+        [
+          51,
+          199
+        ]
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "chenavard",
+      "file": "Design for a Theater Curtain MET DP841161.jpg",
+      "author": "Aimé Chenavard (1798–1838)",
+      "date": "1818–1838",
+      "museum": "The Metropolitan Museum of Art, 58.601.2",
+      "museumUrl": "https://www.metmuseum.org/art/collection/search/395676",
+      "sha256": "35992102adffc042e219a780a9f400641db2b80055173c75422b407d69396428",
+      "url": "https://commons.wikimedia.org/wiki/File:Design_for_a_Theater_Curtain_MET_DP841161.jpg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Design_for_a_Theater_Curtain_MET_DP841161.jpg",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+      "id": "ciceri",
+      "file": "Design for a Stage Curtain MET DP809810.jpg",
+      "author": "Eugène Cicéri (1813–1890)",
+      "date": "1830–1890",
+      "museum": "The Metropolitan Museum of Art, 53.529.48",
+      "museumUrl": "https://www.metmuseum.org/art/collection/search/357871",
+      "sha256": "03fbfd7e6528971d9b8be686e2e422dc76064b3fc18f6e5d362873c03648aea6",
+      "url": "https://commons.wikimedia.org/wiki/File:Design_for_a_Stage_Curtain_MET_DP809810.jpg",
+      "download": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Design_for_a_Stage_Curtain_MET_DP809810.jpg",
+      "license": "CC0-1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+  ]
+}

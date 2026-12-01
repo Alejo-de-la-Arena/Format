@@ -16,6 +16,7 @@ const FORMAS: { value: Forma; label: string }[] = [
   { value: "circle", label: "Círculo" },
   { value: "double-circle", label: "Doble círculo" },
   { value: "double-diamond", label: "Rombo doble" },
+  { value: "eclipse", label: "Eclipse" },
   { value: "hexagon", label: "Hexágono" },
   { value: "hexagon-organic", label: "Hexágono orgánico" },
   { value: "infinity", label: "Infinito" },
@@ -255,6 +256,7 @@ export default function SeasonForm({
             <option value="ascend">Ascenso — la forma sube</option>
             <option value="expand">Expansión — la forma se abre</option>
             <option value="grow">Crecimiento — la forma se cubre de vegetación</option>
+            <option value="eclipse">Eclipse — la luna tapa al sol</option>
           </select>
         </label>
       </fieldset>

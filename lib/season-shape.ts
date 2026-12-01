@@ -3,7 +3,7 @@ import type { IntroMotion } from "@/lib/season-intro";
 
 const FORMAS: Forma[] = [
   "square", "circle", "double-circle", "double-diamond", "triangle", "hexagon",
-  "hexagon-organic", "infinity", "cross",
+  "hexagon-organic", "infinity", "cross", "eclipse",
 ];
 
 /** Formas de doble línea (Pulse, Jungle): se dibujan como contorno, no como
@@ -12,6 +12,12 @@ const DOUBLE_LINE: Forma[] = ["double-circle", "double-diamond"];
 
 export function isDoubleLine(forma: Forma): boolean {
   return DOUBLE_LINE.includes(forma);
+}
+
+/** ECLIPSE: disco de tinta sobre disco de acento. Donde la forma va rellena
+ * se dibuja en dos tonos (ver EclipseFill); como línea, sus dos contornos. */
+export function isEclipse(forma: Forma): boolean {
+  return forma === "eclipse";
 }
 
 export function isForma(value: unknown): value is Forma {
@@ -24,12 +30,13 @@ export function normalizeForma(value: unknown): Forma {
 }
 
 /**
- * Qué entrada usa una Season: "grow" (Jungle: lianas y hojas), "line" (formas
+ * Qué entrada usa una Season: "eclipse" (la luna tapa al sol), "grow" (Jungle: lianas y hojas), "line" (formas
  * de doble línea, como Pulse: el contorno se dibuja y golpea) o null (la
  * intro de ensamblado de las Seasons anteriores).
  */
-export type ShapeIntroVariant = "line" | "grow";
+export type ShapeIntroVariant = "line" | "grow" | "eclipse";
 export function shapeIntroVariant({ forma, motion }: { forma: Forma; motion: IntroMotion }): ShapeIntroVariant | null {
+  if (motion === "eclipse") return "eclipse";
   if (motion === "grow") return "grow";
   return isDoubleLine(forma) ? "line" : null;
 }
