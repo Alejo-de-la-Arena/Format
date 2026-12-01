@@ -30,12 +30,13 @@ export function normalizeForma(value: unknown): Forma {
 }
 
 /**
- * Qué entrada usa una Season: "grow" (Jungle: lianas y hojas), "line" (formas
+ * Qué entrada usa una Season: "eclipse" (la luna tapa al sol), "grow" (Jungle: lianas y hojas), "line" (formas
  * de doble línea, como Pulse: el contorno se dibuja y golpea) o null (la
  * intro de ensamblado de las Seasons anteriores).
  */
-export type ShapeIntroVariant = "line" | "grow";
+export type ShapeIntroVariant = "line" | "grow" | "eclipse";
 export function shapeIntroVariant({ forma, motion }: { forma: Forma; motion: IntroMotion }): ShapeIntroVariant | null {
+  if (motion === "eclipse") return "eclipse";
   if (motion === "grow") return "grow";
   return isDoubleLine(forma) ? "line" : null;
 }

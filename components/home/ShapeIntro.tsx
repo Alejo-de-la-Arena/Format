@@ -142,7 +142,7 @@ function Flashes({ flashes }: { flashes: Flash[] }) {
 
 export default function ShapeIntro({ current, variant, onState, showReplay, pathname }: {
   current: IntroIdentity;
-  variant: ShapeIntroVariant;
+  variant: Exclude<ShapeIntroVariant, "eclipse">;
   onState: (state: { introOpen: boolean; ready: boolean }) => void;
   showReplay?: boolean;
   pathname: string;

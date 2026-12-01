@@ -1,0 +1,25 @@
+.intro { position: fixed; inset: 0; margin: 0; padding: 0; width: 100%; height: 100%; max-width: none; max-height: none; border: 0; overflow: hidden; background: transparent; color: var(--color-ink); z-index: 1000; visibility: visible; }
+.intro::backdrop { background: transparent; }
+:global(html:not([data-intro-preflight])) .intro:not([data-active]) { display: none; }
+.stage { position: absolute; inset: 0; isolation: isolate; overflow: hidden; background: #C8D0D2; }
+.stage:focus { outline: none; }
+.halftone { position: absolute; inset: 0; pointer-events: none; opacity: .13; background-image: radial-gradient(var(--color-ink) .8px, transparent 1px); background-size: 5px 5px; }
+/* La única vez que el sitio usa fondo oscuro: la totalidad. */
+.night { position: absolute; inset: 0; background: #111111; opacity: 0; }
+.sky { position: absolute; top: 42%; left: 50%; width: min(58vw, 40svh, 360px); aspect-ratio: 1; transform: translate(-50%, -50%); }
+.sky > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.corona { inset: -60%; width: 220%; height: 220%; opacity: 0; }
+.sun { opacity: 0; }
+.diamond { opacity: 0; }
+.moon { inset: -1%; width: 102%; height: 102%; }
+.welcome { position: absolute; top: 66%; left: 18px; right: 18px; z-index: 2; display: flex; align-items: center; flex-direction: column; gap: 10px; text-align: center; text-transform: uppercase; font-weight: 800; }
+.primary, .secondary { width: fit-content; max-width: 100%; margin: 0; opacity: 0; }
+.primary { rotate: -1.5deg; font-size: clamp(19px, 1.8vw, 26px); line-height: 1.2; letter-spacing: .18em; }
+.secondary { position: relative; left: 10px; rotate: 1deg; font-size: clamp(11px, 1vw, 14px); line-height: 1.2; letter-spacing: .18em; }
+/* Sobre negro las cintas se invierten: papel con texto en tinta. */
+.primary span, .secondary span { display: block; padding: .6em .9em; background: #C8D0D2; color: #111111; white-space: pre; }
+.edition { position: absolute; left: clamp(24px, 5vw, 80px); top: 32px; padding: 9px 12px; background: var(--color-ink); color: var(--color-paper); rotate: -2deg; font-size: 10px; font-weight: 700; letter-spacing: .13em; z-index: 2; }
+.replay { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 12px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.replay:focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
+@media (max-height: 500px) { .sky { width: min(58vw, 46svh); top: 36%; } .welcome { top: 68%; } .edition { top: 16px; } }
+@media (prefers-reduced-motion: reduce) { .sky > * { transition: none; } }

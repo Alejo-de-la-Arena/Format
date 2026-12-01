@@ -117,8 +117,7 @@ test("Eclipse: two-disc shape, December Fridays with the opening on 04.12", () =
   // Entre Jungle y Eclipse, la activa es la próxima: Eclipse; Jungle queda como anterior.
   assert.equal(getIntroSeasons([JUNGLE, ECLIPSE_SEASON], "2026-11-30").current, ECLIPSE_SEASON);
   assert.equal(getIntroSeasons([JUNGLE, ECLIPSE_SEASON], "2026-11-30").previous, JUNGLE);
-  // Hasta la variante propia (Fase 2) usa la intro de ensamblado.
-  assert.equal(shapeIntroVariant({ forma: "eclipse", motion: "eclipse" }), null);
+  assert.equal(shapeIntroVariant({ forma: "eclipse", motion: "eclipse" }), "eclipse");
   // Catálogo de "Qué es FORMAT": Eclipse es la 005 y la última, sin adelanto de la siguiente.
   assert.equal(SEASON_SEQUENCE.at(-1).forma, "eclipse");
   assert.deepEqual(getNextSeason({ numero: "005" }), { siguiente: null, restantes: 0 });
